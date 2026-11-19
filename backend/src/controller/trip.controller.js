@@ -263,7 +263,13 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
             );
 
             driver.earnings = parseFloat((driver.earnings + driverEarning).toFixed(2));
-            driver.walletBalance = parseFloat(((driver.walletBalance || 0) + driverEarning).toFixed(2));
+            // Only fares the platform actually holds (paid from the rider's
+            // wallet) become withdrawable. On a cash trip the driver already
+            // has the money in hand; crediting it here let them cash out the
+            // same fare a second time.
+            if (trip.paymentMethod === 'wallet') {
+                driver.walletBalance = parseFloat(((driver.walletBalance || 0) + driverEarning).toFixed(2));
+            }
             // Debit the flat fee from the driver's prepaid top-up balance. May go
             // negative — the driver then has to top up to keep a healthy balance.
             driver.topupBalance = parseFloat(((driver.topupBalance || 0) - platformFee).toFixed(2));

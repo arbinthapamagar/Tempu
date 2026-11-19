@@ -19,7 +19,9 @@ import { fonts } from '../../theme/type';
 import { PaymentMethodPicker, useGatewayTopup, usePaymentMethods } from '../../components/PaymentTopup';
 
 function money(n) {
-  return `Rs ${Number(n || 0).toLocaleString()}`; // "Rs" like the rest of the app
+  const v = Number(n || 0);
+  // "-Rs 40", not "Rs -40"
+  return `${v < 0 ? '-' : ''}Rs ${Math.abs(v).toLocaleString()}`;
 }
 
 const MIN_WITHDRAWAL = 100;
@@ -262,6 +264,7 @@ export default function DriverEarnings() {
           <View style={{ flex: 1 }}>
             <Text style={styles.balanceLabel}>Available to withdraw</Text>
             <Text style={styles.balanceValue}>{money(balance)}</Text>
+            <Text style={styles.feeHint}>Fares riders paid in the app. Cash fares are already with you.</Text>
           </View>
           <Button
             label="Cash out"
@@ -278,7 +281,7 @@ export default function DriverEarnings() {
             <Text style={[styles.balanceValue, feeBalance < 0 && { color: colors.danger }]}>{money(feeBalance)}</Text>
             <Text style={styles.feeHint}>
               {feeBalance < 0
-                ? 'Negative — please top up to clear your dues.'
+                ? 'You owe platform fees. Top up to clear them.'
                 : 'Rs 5–10 per ride (Rs 3–6 after 10 rides) is deducted from here.'}
             </Text>
           </View>
