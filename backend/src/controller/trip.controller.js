@@ -12,6 +12,7 @@ import { computeRideFee } from '../utils/rideFee.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { supportsTransactions } from '../utils/transactions.js';
 
 const MIN_TRIP_METRES = 300;
 
@@ -201,9 +202,25 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
     }
 
     if (status === 'completed') {
-        const session = await mongoose.startSession();
-        session.startTransaction();
+        // Atlas (replica set) runs this in a transaction; a standalone local
+        // mongod can't, so it runs the same writes without a session. The
+        // wallet debit goes first and is itself atomic, so a short balance
+        // aborts before anything else is written in either mode.
+        const session = (await supportsTransactions()) ? await mongoose.startSession() : null;
+        session?.startTransaction();
+        // Without a transaction, undo our own writes if a later step fails.
+        let claimed = false;
+        let debited = 0;
         try {
+            // Claim the transition so two concurrent "complete" taps can't both
+            // pay out / debit the wallet (matters most without a transaction).
+            const claim = await Trip.updateOne(
+                { _id: trip._id, status: 'started' },
+                { $set: { status: 'completed' } },
+                { session },
+            );
+            if (!claim.modifiedCount) throw new apiError(409, 'Trip is already completed or not in progress');
+            claimed = true;
             trip.completedAt = new Date();
             driver.isOnRide = false;
             driver.totalRides += 1;
@@ -224,13 +241,25 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
             trip.paymentStatus = trip.paymentMethod === 'wallet' ? 'paid' : 'pending';
             trip.finalPrice = finalPrice;
 
+            if (trip.paymentMethod === 'wallet') {
+                const updated = await User.findOneAndUpdate(
+                    { _id: trip.userId, walletBalance: { $gte: finalPrice } },
+                    { $inc: { walletBalance: -finalPrice } },
+                    { new: true, session }
+                );
+                if (!updated) throw new apiError(400, 'Insufficient wallet balance to complete trip');
+                debited = finalPrice;
+            }
+
             await Transaction.create(
                 [
                     { userId: trip.userId, tripId: trip._id, amount: finalPrice, type: 'trip_payment', method: trip.paymentMethod, status: 'completed' },
                     { driverId: driver._id, tripId: trip._id, amount: driverEarning, type: 'trip_earning', method: trip.paymentMethod, status: 'completed' },
                     { driverId: driver._id, tripId: trip._id, amount: platformFee, type: 'platform_fee', method: trip.paymentMethod, status: 'completed', note: `Per-ride fee (ride #${driver.totalRides}, fare NPR ${finalPrice})` },
                 ],
-                { session }
+                // Mongoose 9 refuses a multi-doc create() with a session unless
+                // ordered — this threw on every trip completion.
+                { session, ordered: true }
             );
 
             driver.earnings = parseFloat((driver.earnings + driverEarning).toFixed(2));
@@ -239,14 +268,6 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
             // negative — the driver then has to top up to keep a healthy balance.
             driver.topupBalance = parseFloat(((driver.topupBalance || 0) - platformFee).toFixed(2));
 
-            if (trip.paymentMethod === 'wallet') {
-                const updated = await User.findOneAndUpdate(
-                    { _id: trip.userId, walletBalance: { $gte: finalPrice } },
-                    { $inc: { walletBalance: -finalPrice } },
-                    { new: true, session }
-                );
-                if (!updated) throw new apiError(400, 'Insufficient wallet balance to complete trip');
-            }
 
             await Notification.create(
                 [
@@ -258,18 +279,26 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
                         refId: trip._id,
                     },
                 ],
-                { session }
+                { session, ordered: true }
             );
 
             await driver.save({ session });
             await trip.save({ session });
 
-            await session.commitTransaction();
+            await session?.commitTransaction();
         } catch (err) {
-            await session.abortTransaction();
+            if (session) {
+                await session.abortTransaction();
+            } else {
+                if (debited) await User.updateOne({ _id: trip.userId }, { $inc: { walletBalance: debited } }).catch(() => {});
+                // ordered create() may have inserted some rows before failing;
+                // the claim guarantees no other completion of this trip exists.
+                if (claimed) await Transaction.deleteMany({ tripId: trip._id, type: { $in: ['trip_payment', 'trip_earning', 'platform_fee'] } }).catch(() => {});
+                if (claimed) await Trip.updateOne({ _id: trip._id }, { $set: { status: 'started' } }).catch(() => {});
+            }
             throw err;
         } finally {
-            session.endSession();
+            session?.endSession();
         }
 
         return res.status(200).json(new apiResponse(200, trip, 'Trip status updated'));
