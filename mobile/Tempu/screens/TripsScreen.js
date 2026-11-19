@@ -13,6 +13,7 @@ import RefreshControl from '../components/RefreshControl';
 import { VehiclePhoto } from '../components/Brand';
 import { ChevronIcon, ReceiptIcon, StarIcon } from '../components/Icons';
 import { userApi } from '../api/user.api';
+import TripRating from '../components/TripRating';
 import { colors } from '../theme/colors';
 import { fonts } from '../theme/type';
 
@@ -52,6 +53,17 @@ function statusInfo(t) {
     case 'started': return { label: 'On the trip', tone: 'live' };
     default: return { label: t.status || '-', tone: 'live' };
   }
+}
+
+// "19:46 – 19:58 · 12 min" for a finished ride, or null.
+function rideWindow(t) {
+  if (!t.startedAt || !t.completedAt) return null;
+  const a = new Date(t.startedAt);
+  const b = new Date(t.completedAt);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
+  const hm = (d) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+  const mins = Math.max(1, Math.round((b - a) / 60000));
+  return `${hm(a)} – ${hm(b)} · ${mins} min`;
 }
 
 function formatDateTime(value) {
@@ -249,13 +261,31 @@ export default function TripsScreen() {
                 {open && (
                   <View style={styles.cardDetails}>
                     <DetailRow label="Vehicle" value={VEHICLE_LABELS[t.vehicleType] || t.vehicleType} />
-                    <DetailRow label="Payment" value={`${PAYMENT_LABELS[t.paymentMethod] || t.paymentMethod} · ${t.paymentStatus}`} />
+                    {rideWindow(t) ? <DetailRow label="Ride" value={rideWindow(t)} /> : null}
+                    {/* Only in-app payments have a meaningful status; cash is
+                        settled with the driver, so "pending" just confused. */}
+                    <DetailRow
+                      label="Payment"
+                      value={t.paymentMethod === 'wallet'
+                        ? `Wallet · ${t.paymentStatus}`
+                        : PAYMENT_LABELS[t.paymentMethod] || t.paymentMethod}
+                    />
                     {t.driverId && (
                       <DetailRow
                         label="Driver"
                         value={`${t.driverId.userId?.name || 'Driver'} · ${t.driverId.vehiclePlate || ''}`}
                       />
                     )}
+                    {/* Skipped the prompt after the ride? Rate it from here. */}
+                    {t.status === 'completed' && t.driverId && !t.isRatedByRider ? (
+                      <TripRating
+                        title="Rate this ride"
+                        submit={(rating, comment) => userApi.createReview({ tripId: t._id, rating, comment })}
+                        onDone={() =>
+                          setTrips((prev) => prev.map((x) => (x._id === t._id ? { ...x, isRatedByRider: true } : x)))
+                        }
+                      />
+                    ) : null}
                   </View>
                 )}
               </Pressable>
