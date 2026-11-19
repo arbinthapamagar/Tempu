@@ -53,7 +53,10 @@ const transactionSchema = new mongoose.Schema(
     gatewayRef: { type: String, default: null }, // khalti pidx / esewa transaction_uuid
     // Our own order id sent to the gateway (eSewa transaction_uuid, Khalti
     // purchase_order_id) — unique per top-up attempt.
-    orderRef: { type: String, default: null },
+    // No default: the index below is sparse+unique, and sparse skips missing
+    // fields but NOT nulls — a null default made every non-top-up transaction
+    // (trip payments, admin credits, withdrawals) collide after the first.
+    orderRef: { type: String },
     // Raw verification response from the gateway (status API / lookup), kept
     // for reconciliation and support.
     gatewayData: { type: mongoose.Schema.Types.Mixed, default: null },
