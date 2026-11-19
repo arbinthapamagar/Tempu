@@ -28,8 +28,9 @@ export const userApi = {
   getPaymentMethods: () => api.get('/users/payment-methods'),
   initiateWalletTopup: ({ amount, method }) => api.post('/users/wallet/topup/initiate', { amount, method }),
   getWalletTopup: (id) => api.get(`/users/wallet/topup/${id}`),
+  // Wallet movements only (top-ups, wallet-paid rides, refunds) - not cash rides.
   getTransactions: (page = 1, limit = 20) =>
-    api.get(`/users/transactions?page=${page}&limit=${limit}`),
+    api.get(`/users/transactions?page=${page}&limit=${limit}&scope=wallet`),
 
   // Notifications
   getNotifications: (page = 1) =>
