@@ -21,6 +21,7 @@ import {
 import { triggerEmergency, getMyEmergencies } from '../controller/users/user.emergency.controller.js';
 import { autocomplete as geoAutocomplete, placeDetails as geoPlaceDetails, directions as geoDirections } from '../controller/geo.controller.js';
 import { verifyDriverProfile } from '../middlewares/driver.middleware.js';
+import { createTripShare } from '../controller/users/user.share.controller.js';
 
 const userRouter = Router();
 userRouter.use(verifyUserJwt);
@@ -66,6 +67,7 @@ userRouter.get('/geo/directions', geoDirections);
 userRouter.get('/trips', getTripHistory);
 userRouter.get('/trips/active', getActiveTrip); // before /trips/:id
 userRouter.get('/trips/:id', getTripById);
+userRouter.post('/trips/:id/share', createTripShare);
 
 // Reviews
 userRouter.post('/reviews', createReview);
