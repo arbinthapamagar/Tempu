@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import {
   Alert,
   Linking,
+  Share,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +14,8 @@ import { CallIcon, ChatIcon, ShareIcon } from '../../components/Icons';
 import { Button, Sheet } from '../../components/ui';
 import { colors, radius, shadow, spacing, type } from '../../theme';
 import { PAYMENT_METHODS } from './constants';
+import TripRating from '../../components/TripRating';
+import { userApi } from '../../api/user.api';
 import { fonts } from '../../theme/type';
 
 const STATUS_LABEL = {
@@ -44,7 +48,7 @@ export default function ActiveTripSheet({
   tripStatus,
   onComplete,
   onCancel,
-  onRate,
+  tripId,
 }) {
   const initials = driver.name
     .split(' ')
@@ -52,6 +56,29 @@ export default function ActiveTripSheet({
     .join('')
     .slice(0, 2);
   const statusText = STATUS_LABEL[tripStatus] ?? STATUS_LABEL.arriving;
+  const [sharing, setSharing] = useState(false);
+
+  // Live link for a friend or family member: read-only status, driver first
+  // name, vehicle and plate. Stops working when the trip ends.
+  const shareTrip = async () => {
+    if (!tripId || sharing) return;
+    setSharing(true);
+    try {
+      const res = await userApi.shareTrip(tripId);
+      const url = res?.data?.url;
+      if (!url) throw new Error('Could not create a link.');
+      const message = `I'm on a Tempu ride${driver.vehiclePlate ? ` (${driver.vehiclePlate})` : ''}. Follow it live: ${url}`;
+      try {
+        await Share.share({ message, url });
+      } catch {
+        Alert.alert('Trip link', url); // no share sheet (e.g. web)
+      }
+    } catch (err) {
+      Alert.alert('Could not share trip', err?.message || 'Please try again.');
+    } finally {
+      setSharing(false);
+    }
+  };
   const paymentLabel =
     PAYMENT_METHODS.find((p) => p.id === payment)?.label || payment;
 
@@ -72,7 +99,7 @@ export default function ActiveTripSheet({
               </Text>
               <View style={styles.ratingPill}>
                 <Ionicons name="star" size={11} color={colors.primary} />
-                <Text style={styles.ratingText}>{driver.rating.toFixed(2)}</Text>
+                <Text style={styles.ratingText}>{Number(driver.rating || 0).toFixed(1)}</Text>
               </View>
             </View>
             <View style={styles.vehicleBlock}>
@@ -85,16 +112,17 @@ export default function ActiveTripSheet({
             </View>
           </View>
 
-          {/* ETA pill */}
+          {/* ETA pill + contact actions: only while the ride is live (the
+              header already says "Trip complete" afterwards). */}
+          {tripStatus !== 'completed' ? (
+          <>
           <View style={styles.etaRow}>
             <View style={styles.etaPill}>
               <Ionicons name="time-outline" size={13} color={colors.primary} />
               <Text style={styles.etaPillText}>
                 {tripStatus === 'arriving' || tripStatus === 'accepted'
                   ? `Arriving in ${driver.eta} min`
-                  : tripStatus === 'started'
-                  ? 'On the trip'
-                  : 'Trip complete'}
+                  : 'On the trip'}
               </Text>
             </View>
           </View>
@@ -115,17 +143,24 @@ export default function ActiveTripSheet({
             </Pressable>
             <Pressable
               style={[styles.fab, styles.fabSurface]}
-              onPress={() => Alert.alert('Message', 'In-trip messaging is available once the driver arrives.')}
+              onPress={() => {
+                if (driver.phone) Linking.openURL(`sms:${driver.phone}`);
+                else Alert.alert('Message driver', 'Driver phone number is not available.');
+              }}
             >
               <ChatIcon size={20} color={colors.primary} />
             </Pressable>
             <Pressable
               style={[styles.fab, styles.fabSurface]}
-              onPress={() => Alert.alert('Share Trip', 'Trip sharing coming soon.')}
+              onPress={shareTrip}
+              disabled={sharing}
+              accessibilityLabel="Share trip"
             >
               <ShareIcon size={20} color={colors.text} />
             </Pressable>
           </View>
+          </>
+          ) : null}
         </View>
 
         {/* Journey line - pickup → destination with endpoint dots */}
@@ -160,11 +195,16 @@ export default function ActiveTripSheet({
         </View>
 
         {tripStatus === 'completed' ? (
-          <Button
-            label="Rate & Close"
-            onPress={onRate ?? onComplete}
-            style={{ marginTop: spacing.md + 2 }}
-          />
+          tripId ? (
+            <TripRating
+              title="How was your ride?"
+              name={driver.name}
+              submit={(rating, comment) => userApi.createReview({ tripId, rating, comment })}
+              onDone={onComplete}
+            />
+          ) : (
+            <Button label="Done" onPress={onComplete} style={{ marginTop: spacing.md + 2 }} />
+          )
         ) : tripStatus === 'started' ? (
           <View style={styles.inProgress}>
             <Text style={styles.inProgressText}>Trip in progress · your driver will complete the ride</Text>
