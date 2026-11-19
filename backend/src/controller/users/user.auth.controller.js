@@ -68,7 +68,7 @@ const userRegister = asyncHandler(async (req, res) => {
         name: name.trim(),
         password,
         phone: phone.trim(),
-        email: normalizedEmail,
+        ...(normalizedEmail ? { email: normalizedEmail } : {}), // omit, never null (sparse index)
         dateOfBirth: dateOfBirth || null,
         gender,
         otp: { code: otpCode, expiresAt: otpExpiry, attempts: 0 },

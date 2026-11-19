@@ -8,6 +8,7 @@ import { initSignaling } from './socket/signaling.js';
 import { ensureRagService } from './utils/ragAutostart.js';
 import { getRedis, closeRedis, isRedisConfigured } from './utils/redis.js';
 import { reconcileStaleTopups } from './controller/users/user.payment.controller.js';
+import { User } from './models/user.model.js';
 
 const port = process.env.PORT || 8000;
 
@@ -30,7 +31,17 @@ process.on('uncaughtException', (err) => {
 if (isRedisConfigured()) getRedis();
 
 dbConnect()
-    .then(() => {
+    .then(async () => {
+        // One-time, idempotent cleanup: rows saved while the schema defaulted
+        // email to null block every later email-less sign-up (E11000 on the
+        // sparse unique index). Drop the null so the index skips them.
+        try {
+            const r = await User.updateMany({ email: null }, { $unset: { email: 1 } });
+            if (r.modifiedCount) console.log(`[users] cleared null email on ${r.modifiedCount} user(s)`);
+        } catch (err) {
+            console.warn('[users] null-email cleanup failed:', err.message);
+        }
+
         // Wrap Express in an HTTP server so socket.io (WebRTC signaling) can share the port.
         const server = http.createServer(app);
         initSignaling(server);

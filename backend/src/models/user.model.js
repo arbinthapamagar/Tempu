@@ -18,13 +18,15 @@ const userSchema = new mongoose.Schema(
       required: true, 
       unique: true 
     },
-    email: { 
-      type: String, 
-      sparse: true, 
-      unique: true, 
-      lowercase: true, 
-      trim:true, 
-      default: null
+    // No default: a sparse unique index skips documents WITHOUT the field,
+    // but an explicit null is indexed like any value — with `default: null`
+    // only one user in the whole DB could sign up without an email.
+    email: {
+      type: String,
+      sparse: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
     },
     password: { 
       type: String, 
