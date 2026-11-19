@@ -389,7 +389,7 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
 
         <View style={styles.statsGrid}>
           <Stat
-            value={(user?.rating?.average ?? 0).toFixed(2)}
+            value={Number(user?.rating?.average ?? 0).toFixed(1)}
             label="Rating"
           />
           <Stat
@@ -609,7 +609,8 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
               <View style={styles.metricsGrid}>
                 <Metric label="Total rides" value={String(driverProfile?.totalRides ?? 0)} />
                 <Metric label="Earnings" value={`Rs ${(driverProfile?.earnings ?? 0).toLocaleString()}`} />
-                <Metric label="Rating" value={`${(driverProfile?.rating?.average ?? 0).toFixed(2)} / 5`} />
+                {/* Driver.rating is a plain number (User.rating is {average,total}). */}
+                <Metric label="Rating" value={`${Number(driverProfile?.rating?.average ?? driverProfile?.rating ?? 0).toFixed(1)} / 5`} />
                 <Metric label="Status" value={driverProfile?.status || '-'} />
               </View>
             </Section>
