@@ -34,6 +34,9 @@ export default function OptionsSheet({
   standardFare = null,
   onConfirm,
   loading = false,
+  payment = 'cash',
+  setPayment,
+  walletBalance = 0,
 }) {
   const vehicle = VEHICLE_TYPES.find((v) => v.id === vehicleId);
   const suggested = vehicle?.baseFare ?? 0;
@@ -41,7 +44,10 @@ export default function OptionsSheet({
   const priceNum = Number(offeredPrice) || 0;
   const pickupReady = !!pickup && pickup.trim().length > 0;
   const destReady = !!destination && destination.trim().length > 0;
-  const canConfirm = priceNum >= floor && pickupReady && destReady;
+  // Wallet is charged by the backend when the trip completes; it refuses to
+  // create a wallet trip the balance can't cover, so check that up front.
+  const walletShort = payment === 'wallet' && walletBalance < priceNum;
+  const canConfirm = priceNum >= floor && pickupReady && destReady && !walletShort;
 
   // Once the standard fare is known, never let the offer sit below it.
   useEffect(() => {
@@ -131,9 +137,10 @@ export default function OptionsSheet({
                   </View>
                   <View style={styles.rideRight}>
                     <Text style={[styles.ridePrice, selected && styles.textOnDark]}>
-                      Rs {selected ? current : r.baseFare}
+                      {/* The suggested fare; the rider's own offer is the stepper below. */}
+                      Rs {selected ? Math.max(r.baseFare, floor) : r.baseFare}
                     </Text>
-                    {i === 0 && (
+                    {selected && (
                       <Text
                         style={[styles.recommended, selected && styles.recommendedOnDark]}
                       >
@@ -162,14 +169,33 @@ export default function OptionsSheet({
           })}
         </View>
 
-        {/* Payment mini-bar */}
+        {/* Payment: cash to the driver, or the Tempu wallet */}
+        <Text style={styles.payHeading}>Payment</Text>
         <View style={styles.payBar}>
-          <View style={styles.payLeft}>
-            <Ionicons name="wallet-outline" size={20} color={colors.textMuted} />
-            <Text style={styles.payText}>Pay in cash</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+          {[
+            { id: 'cash', icon: 'cash-outline', label: 'Cash' },
+            { id: 'wallet', icon: 'wallet-outline', label: `Wallet · Rs ${Math.floor(walletBalance)}` },
+          ].map((m, i) => {
+            const on = payment === m.id;
+            return (
+              <Pressable
+                key={m.id}
+                onPress={() => setPayment?.(m.id)}
+                style={[styles.payOption, i > 0 && styles.payOptionDivider, on && styles.payOptionOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+              >
+                <Ionicons name={m.icon} size={18} color={on ? colors.text : colors.textMuted} />
+                <Text style={[styles.payText, !on && styles.payTextOff]} numberOfLines={1}>{m.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
+        {walletShort ? (
+          <Text style={styles.payWarn}>
+            Not enough in your wallet for Rs {priceNum}. Top up from Account, or pay cash.
+          </Text>
+        ) : null}
 
         {/* Bidding hint */}
         <View style={styles.hintRow}>
@@ -312,20 +338,21 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
+  payHeading: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.textMuted, marginTop: 20, marginBottom: 8 },
   payBar: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
     borderRadius: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
+    overflow: 'hidden',
   },
-  payLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  payText: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.text },
+  payOption: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 12 },
+  payOptionDivider: { borderLeftWidth: 1, borderLeftColor: colors.border },
+  payOptionOn: { backgroundColor: colors.surfaceMuted },
+  payText: { flexShrink: 1, fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.text },
+  payTextOff: { fontFamily: fonts.body, color: colors.textMuted },
+  payWarn: { fontFamily: fonts.body, fontSize: 12, color: colors.danger, marginTop: 6 },
 
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingHorizontal: 4 },
   hint: { flex: 1, fontFamily: fonts.body, color: colors.textMuted, fontSize: 12, lineHeight: 17 },

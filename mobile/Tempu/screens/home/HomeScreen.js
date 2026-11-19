@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,10 +20,19 @@ import OptionsSheet from './OptionsSheet';
 import SearchSheet from './SearchSheet';
 import useRideFlow, { VEHICLE_TYPES } from './useRideFlow';
 import useBackHandler from '../../utils/useBackHandler';
+import { useAuth } from '../../context/AuthContext';
 import { fonts } from '../../theme/type';
 
 export default function HomeScreen({ onOpenSubscription, onAddPlace }) {
   const flow = useRideFlow();
+  const { user, refreshUser } = useAuth();
+
+  // Fresh wallet balance when choosing how to pay, and after a trip ends
+  // (a wallet trip is charged on completion).
+  useEffect(() => {
+    if (flow.step === 'options' || flow.step === 'home') refreshUser?.().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flow.step]);
   const {
     step,
     pickup,
@@ -193,6 +202,9 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace }) {
               standardFare={standardFare}
               onConfirm={requestRide}
               loading={creatingTrip}
+              payment={payment}
+              setPayment={flow.setPayment}
+              walletBalance={user?.walletBalance ?? 0}
             />
           </>
         )}
@@ -216,6 +228,7 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace }) {
             destination={destination}
             payment={payment}
             tripStatus={tripStatus}
+            tripId={tripId}
             onComplete={reset}
             onCancel={onCancelActive}
           />

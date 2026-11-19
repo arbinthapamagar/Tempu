@@ -13,6 +13,7 @@ export const PAYMENT_METHODS = [
   { id: 'cash', label: 'Cash' },
   { id: 'esewa', label: 'eSewa' },
   { id: 'khalti', label: 'Khalti' },
+  { id: 'wallet', label: 'Tempu wallet' },
 ];
 
 // How long the BiddingSheet waits before transitioning to "started" (driver picked up).
