@@ -1216,7 +1216,7 @@ const updatePricing = asyncHandler(async (req, res) => {
     if (!pricing) pricing = new Pricing(defaultPricing());
 
     const body = req.body || {};
-    const scalarFields = ['electricityCost', 'vatPercent', 'commissionPercent', 'profitMarginPercent'];
+    const scalarFields = ['electricityCost', 'vatPercent', 'commissionPercent', 'profitMarginPercent', 'minPerKm'];
     for (const f of scalarFields) {
         if (body[f] != null) {
             const v = parseFloat(body[f]);

@@ -1,6 +1,6 @@
 import { Trip } from '../../models/trip.model.js';
 import { Pricing } from '../../models/pricing.model.js';
-import { computeStandardFare } from '../../utils/fareCalc.js';
+import { computeStandardFare, MAX_TRIP_KM } from '../../utils/fareCalc.js';
 import { apiError } from '../../utils/apiError.js';
 import { apiResponse } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -22,6 +22,9 @@ const getFareQuote = asyncHandler(async (req, res) => {
         km = metresBetween([parseFloat(lng1), parseFloat(lat1)], [parseFloat(lng2), parseFloat(lat2)]) / 1000;
     }
     if (!km || km <= 0) throw new apiError(400, 'distanceKm or pickup/dropoff coordinates are required');
+    if (km > MAX_TRIP_KM) {
+        throw new apiError(400, `Pickup and drop-off are ${Math.round(km)} km apart. Tempu rides are within the city, so check your pickup location.`);
+    }
 
     const pricing = await Pricing.findOne({ key: 'global' });
     const standardFare = pricing ? computeStandardFare(pricing, { vehicleType, distanceKm: km, cityName: city || null }) : null;

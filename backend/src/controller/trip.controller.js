@@ -7,7 +7,7 @@ import { Transaction } from '../models/transaction.model.js';
 import { Notification } from '../models/notification.model.js';
 import { Pricing } from '../models/pricing.model.js';
 import { tiersFor, compatibleTypes, metresBetween } from '../config/dispatch.js';
-import { computeStandardFare } from '../utils/fareCalc.js';
+import { computeStandardFare, MAX_TRIP_KM } from '../utils/fareCalc.js';
 import { computeRideFee } from '../utils/rideFee.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
@@ -34,6 +34,11 @@ const createTrip = asyncHandler(async (req, res) => {
     const metres = metresBetween(pickup.location.coordinates, dropoff.location.coordinates);
     if (metres < MIN_TRIP_METRES) {
         throw new apiError(400, 'Your destination and current point must be more than 300 m apart.');
+    }
+    // Thousands of km apart means a wrong pickup point, not a ride - say so
+    // instead of quoting a fare in the tens of thousands.
+    if (metres / 1000 > MAX_TRIP_KM) {
+        throw new apiError(400, `Pickup and drop-off are ${Math.round(metres / 1000)} km apart. Tempu rides are within the city, so check your pickup location.`);
     }
 
     // Bid floor: the offer must be at least the standard fare from Pricing Control.

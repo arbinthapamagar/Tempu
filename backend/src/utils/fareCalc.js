@@ -6,6 +6,18 @@
 // MIN_BILLABLE_KM so the rider quote and the enforced bid floor match).
 export const MIN_BILLABLE_KM = 1;
 
+// Default floor for the per-km rate when the config doesn't set one (Rs/km).
+export const DEFAULT_MIN_PER_KM = 15;
+
+// Tempu is an in-city service. Anything further apart than this is a wrong
+// pickup (e.g. a browser location guess), not a real ride.
+export const MAX_TRIP_KM = 100;
+
+export function minPerKmOf(config) {
+  const v = Number(config?.minPerKm);
+  return Number.isFinite(v) && v >= 0 ? v : DEFAULT_MIN_PER_KM;
+}
+
 export function getActiveSlot(timeSlots = [], hour) {
   return timeSlots.find((s) => {
     if (s.startHour <= s.endHour) return hour >= s.startHour && hour < s.endHour;
@@ -43,6 +55,9 @@ export function computeStandardFare(config, { vehicleType, distanceKm, cityName 
   if (ld.enabled && dist > (Number(ld.thresholdKm) || 0)) {
     perKm *= 1 - (Number(ld.percent) || 0) / 100;
   }
+
+  // Never below the fair minimum per km.
+  perKm = Math.max(perKm, minPerKmOf(config));
 
   let baseFare = Number(v.baseFare) || 0;
   const ov = city?.vehicleOverrides?.[vehicleType];
