@@ -25,6 +25,7 @@ import { ACTION_LABEL, tripStep } from './useDriverFlow';
 import { userApi } from '../../api/user.api';
 import { fonts } from '../../theme/type';
 import TripRating from '../../components/TripRating';
+import DriverTripMap from './DriverTripMap';
 
 function money(n) {
   return `Rs ${Number(n || 0).toLocaleString()}`;
@@ -143,7 +144,7 @@ const WATCH_BANNER = {
 };
 
 // Active trip: drive it to completion
-function ActiveTrip({ trip, advancing, onAdvance, onFinish, onNavigate, watchEvent, watchMode, atDropoff }) {
+function ActiveTrip({ trip, coords, advancing, onAdvance, onFinish, onNavigate, watchEvent, watchMode, atDropoff }) {
   const completed = trip.status === 'completed';
   const phone = trip.userId?.phone;
   const step = tripStep(trip);
@@ -171,6 +172,8 @@ function ActiveTrip({ trip, advancing, onAdvance, onFinish, onNavigate, watchEve
           <Text style={styles.watchBannerText}>{banner.text}</Text>
         </View>
       ) : null}
+
+      {!completed && <DriverTripMap trip={trip} coords={coords} onTrip={step === 'onTrip'} />}
 
       <View style={styles.riderCard}>
         <View style={styles.riderAvatar}>
@@ -349,6 +352,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
   const {
     online,
     togglingOnline,
+    coords,
     toggleOnline,
     refreshNearby,
     nearbyTrips,
@@ -400,6 +404,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
         </View>
         <ActiveTrip
           trip={activeTrip}
+          coords={coords}
           advancing={advancing}
           onAdvance={async () => {
             try { await advanceTrip(); }
