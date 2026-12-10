@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -39,7 +40,7 @@ const PANEL_W = Math.min(320, Math.round(Dimensions.get('window').width * 0.82))
  * button lives in the top bar (see TopBar); this owns the overlay + open/close
  * animation. `open` drives it; the panel animates out before unmounting.
  */
-export default function NavDrawer({ open, onClose, active, onChange, isDriver = false }) {
+export default function NavDrawer({ open, onClose, active, onChange, isDriver = false, onSwitchToDriver, switchLocked = false }) {
   const items = NAV;
   const { user } = useAuth();
   const initials = (user?.name || '?').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
@@ -117,6 +118,27 @@ export default function NavDrawer({ open, onClose, active, onChange, isDriver = 
             );
           })}
         </View>
+
+        {/* Approved drivers can jump to driving mode from here, not only
+            from Account. Not mid-ride: finish the trip first. */}
+        {isDriver && onSwitchToDriver ? (
+          <Pressable
+            style={[styles.switchRow, switchLocked && styles.switchRowLocked]}
+            onPress={() => {
+              if (switchLocked) return;
+              onClose();
+              onSwitchToDriver();
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: switchLocked }}
+          >
+            <Ionicons name="swap-horizontal" size={20} color={colors.text} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.switchTitle}>Switch to driver mode</Text>
+              {switchLocked ? <Text style={styles.switchSub}>Finish your ride first</Text> : null}
+            </View>
+          </Pressable>
+        ) : null}
       </Animated.View>
     </Modal>
   );
@@ -181,4 +203,18 @@ const styles = StyleSheet.create({
   iconBox: { width: 24, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { fontSize: 15, fontFamily: fonts.bodySemibold, color: colors.textMuted },
   rowLabelActive: { color: colors.text, fontFamily: fonts.bodyBold },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginTop: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
+  switchRowLocked: { opacity: 0.5 },
+  switchTitle: { fontSize: 15, fontFamily: fonts.bodyBold, color: colors.text },
+  switchSub: { fontSize: 12, fontFamily: fonts.body, color: colors.textMuted, marginTop: 1 },
 });

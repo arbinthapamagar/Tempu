@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Linking,
@@ -17,6 +17,8 @@ import { PAYMENT_METHODS } from './constants';
 import TripRating from '../../components/TripRating';
 import { userApi } from '../../api/user.api';
 import { fonts } from '../../theme/type';
+import { success as hapticSuccess } from '../../components/haptics';
+import { openGoogleMaps } from '../../utils/openNavigation';
 
 const STATUS_LABEL = {
   accepted: 'Driver on the way',
@@ -49,13 +51,33 @@ export default function ActiveTripSheet({
   onComplete,
   onCancel,
   tripId,
+  arrived,
+  pickupCoords,
+  destCoords,
 }) {
   const initials = driver.name
     .split(' ')
     .map((p) => p[0])
     .join('')
     .slice(0, 2);
-  const statusText = STATUS_LABEL[tripStatus] ?? STATUS_LABEL.arriving;
+  const beforeStart = tripStatus === 'accepted' || tripStatus === 'arriving';
+  const statusText = beforeStart && arrived
+    ? 'Your driver has arrived'
+    : STATUS_LABEL[tripStatus] ?? STATUS_LABEL.arriving;
+
+  // Buzz when the driver arrives and when the trip starts (also when the
+  // driver app detected it on its own), so the rider notices without looking.
+  const stageKey = tripStatus === 'started' ? 'started' : beforeStart && arrived ? 'arrived' : null;
+  const lastStage = useRef(stageKey);
+  useEffect(() => {
+    if (stageKey && stageKey !== lastStage.current) hapticSuccess();
+    lastStage.current = stageKey;
+  }, [stageKey]);
+
+  // Follow the ride in Google Maps: the route from pickup to drop-off.
+  const followInMaps = () => {
+    if (destCoords) openGoogleMaps({ to: destCoords, from: pickupCoords || undefined, preview: true });
+  };
   const [sharing, setSharing] = useState(false);
 
   // Live link for a friend or family member: read-only status, driver first
@@ -120,8 +142,8 @@ export default function ActiveTripSheet({
             <View style={styles.etaPill}>
               <Ionicons name="time-outline" size={13} color={colors.primary} />
               <Text style={styles.etaPillText}>
-                {tripStatus === 'arriving' || tripStatus === 'accepted'
-                  ? `Arriving in ${driver.eta} min`
+                {beforeStart
+                  ? arrived ? 'At your pickup' : `Arriving in ${driver.eta} min`
                   : 'On the trip'}
               </Text>
             </View>
@@ -206,9 +228,17 @@ export default function ActiveTripSheet({
             <Button label="Done" onPress={onComplete} style={{ marginTop: spacing.md + 2 }} />
           )
         ) : tripStatus === 'started' ? (
-          <View style={styles.inProgress}>
-            <Text style={styles.inProgressText}>Trip in progress · your driver will complete the ride</Text>
-          </View>
+          <>
+            <View style={styles.inProgress}>
+              <Text style={styles.inProgressText}>Trip in progress · your driver will complete the ride</Text>
+            </View>
+            {destCoords ? (
+              <Pressable style={styles.followBtn} onPress={followInMaps} accessibilityRole="button">
+                <Ionicons name="map-outline" size={18} color={colors.text} />
+                <Text style={styles.followText}>Follow the route in Google Maps</Text>
+              </Pressable>
+            ) : null}
+          </>
         ) : (
           <Pressable style={styles.cancel} onPress={onCancel}>
             <Ionicons name="close-circle-outline" size={16} color={colors.danger} />
@@ -380,4 +410,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   inProgressText: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.bodySemibold, textAlign: 'center' },
+  followBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginTop: spacing.sm, paddingVertical: 12, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+  },
+  followText: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
 });

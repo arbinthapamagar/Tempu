@@ -48,7 +48,7 @@ function DriverTabBar({ active, onChange, locked }) {
 
 // Always-visible driver status strip: shows they're in driving mode + total
 // trips, with support and notifications reachable from the top-right anywhere.
-function DriverTopBar({ online, totalRides, unread, onNotifications, onSos }) {
+function DriverTopBar({ online, totalRides, unread, onNotifications, onSos, onSwitchToPassenger, switchLocked }) {
   return (
     <View style={styles.topbar}>
       <View style={styles.topbarLeft}>
@@ -59,6 +59,20 @@ function DriverTopBar({ online, totalRides, unread, onNotifications, onSos }) {
         )}
       </View>
       <View style={styles.topbarRight}>
+        {onSwitchToPassenger ? (
+          // Ride as a passenger without digging into Account. Locked mid-trip.
+          <Pressable
+            style={[styles.switchBtn, switchLocked && { opacity: 0.4 }]}
+            onPress={() => (switchLocked
+              ? Alert.alert('Finish your trip first', 'You can switch to passenger mode after this trip.')
+              : onSwitchToPassenger())}
+            hitSlop={8}
+            accessibilityLabel="Switch to passenger mode"
+          >
+            <Ionicons name="swap-horizontal" size={14} color={colors.text} />
+            <Text style={styles.switchText}>Ride</Text>
+          </Pressable>
+        ) : null}
         <Pressable style={styles.sosBtn} onPress={onSos} hitSlop={8}>
           <Ionicons name="warning" size={14} color="#fff" />
           <Text style={styles.sosText}>SOS</Text>
@@ -260,6 +274,8 @@ export default function DriverShell({ initialOnline, onSwitchToPassenger, onSign
           unread={unread}
           onNotifications={openNotifications}
           onSos={() => setSosOpen(true)}
+          onSwitchToPassenger={onSwitchToPassenger}
+          switchLocked={drivingLocked}
         />
       )}
       <View style={styles.body}>
@@ -309,6 +325,12 @@ const styles = StyleSheet.create({
   topbarTitle: { ...type.bodyBold, color: colors.text },
   topbarSub: { ...type.caption, color: colors.textMuted },
   topbarRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  switchBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 10, height: 32, borderRadius: 16,
+    backgroundColor: colors.surfaceMuted,
+  },
+  switchText: { color: colors.text, fontFamily: fonts.bodyBold, fontSize: 13 },
   sosBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 12, height: 32, borderRadius: 16,

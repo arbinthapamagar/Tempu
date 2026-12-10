@@ -21,7 +21,7 @@ import { useAuth } from '../../context/AuthContext';
 import { colors, radius, shadow, spacing, STATUS_TOP_PAD, type } from '../../theme';
 import { sendShortcut } from '../../utils/sendShortcut';
 import { Button } from '../../components/ui';
-import { ACTION_LABEL } from './useDriverFlow';
+import { ACTION_LABEL, tripStep } from './useDriverFlow';
 import { userApi } from '../../api/user.api';
 import { fonts } from '../../theme/type';
 import TripRating from '../../components/TripRating';
@@ -127,10 +127,28 @@ function BidModal({ trip, onClose, onSubmit }) {
   );
 }
 
+const STEP_TEXT = {
+  toPickup: 'Head to pickup',
+  arrived: 'Arrived, waiting for rider',
+  onTrip: 'On trip',
+  done: 'Trip completed',
+};
+
+// What the location watch just did, told to the driver in plain words.
+const WATCH_BANNER = {
+  arrive: { icon: 'flag', text: 'You have arrived. The rider has been told.' },
+  start: { icon: 'navigate', text: 'Trip started when you drove off with the rider.' },
+  remindStart: { icon: 'alert-circle', text: 'Did the rider get in? Tap Start trip.' },
+  nearDropoff: { icon: 'checkmark-circle', text: "You're at the drop-off. Complete the trip when the rider is out." },
+};
+
 // Active trip: drive it to completion
-function ActiveTrip({ trip, advancing, onAdvance, onFinish }) {
+function ActiveTrip({ trip, advancing, onAdvance, onFinish, onNavigate, watchEvent, watchMode, atDropoff }) {
   const completed = trip.status === 'completed';
   const phone = trip.userId?.phone;
+  const step = tripStep(trip);
+  const banner = !completed && WATCH_BANNER[atDropoff ? 'nearDropoff' : watchEvent];
+  const highlight = (step === 'onTrip' && atDropoff) || watchEvent === 'remindStart';
 
   const call = () => {
     if (phone) Linking.openURL(`tel:${phone}`);
@@ -138,11 +156,21 @@ function ActiveTrip({ trip, advancing, onAdvance, onFinish }) {
 
   return (
     <ScrollView contentContainerStyle={styles.activeWrap}>
-      <View style={styles.statusPill}>
-        <Text style={styles.statusPillText}>
-          {completed ? 'Trip completed' : trip.status.charAt(0).toUpperCase() + trip.status.slice(1)}
-        </Text>
+      <View style={styles.statusRow}>
+        <View style={styles.statusPill}>
+          <Text style={styles.statusPillText}>{STEP_TEXT[step] || 'Active trip'}</Text>
+        </View>
+        {step === 'onTrip' && trip.startedBy === 'auto' ? (
+          <Text style={styles.autoNote}>Started automatically</Text>
+        ) : null}
       </View>
+
+      {banner ? (
+        <View style={styles.watchBanner}>
+          <Ionicons name={banner.icon} size={18} color={colors.text} />
+          <Text style={styles.watchBannerText}>{banner.text}</Text>
+        </View>
+      ) : null}
 
       <View style={styles.riderCard}>
         <View style={styles.riderAvatar}>
@@ -159,11 +187,30 @@ function ActiveTrip({ trip, advancing, onAdvance, onFinish }) {
           </Text>
         </View>
         {phone ? (
-          <Pressable style={styles.callBtn} onPress={call} hitSlop={8}>
+          <Pressable style={styles.callBtn} onPress={call} hitSlop={8} accessibilityLabel="Call rider">
             <Ionicons name="call" size={18} color="#fff" />
           </Pressable>
         ) : null}
       </View>
+
+      {!completed && (
+        <Pressable style={styles.navBtn} onPress={onNavigate} accessibilityRole="button">
+          <Ionicons name="navigate" size={20} color={colors.text} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.navBtnTitle}>
+              {step === 'onTrip' ? 'Navigate to drop-off' : 'Navigate to pickup'}
+            </Text>
+            <Text style={styles.navBtnSub}>Opens Google Maps</Text>
+          </View>
+          <Ionicons name="open-outline" size={18} color={colors.textMuted} />
+        </Pressable>
+      )}
+
+      {!completed && watchMode === 'foreground' ? (
+        <Text style={styles.watchHint}>
+          Tempu can only detect arrival while it is open. Allow location "all the time" in settings to track while you navigate.
+        </Text>
+      ) : null}
 
       <View style={styles.card}>
         <View style={styles.route}>
@@ -195,10 +242,10 @@ function ActiveTrip({ trip, advancing, onAdvance, onFinish }) {
         </View>
       ) : (
         <Button
-          label={advancing ? 'Updating…' : ACTION_LABEL[trip.status] || 'Continue'}
+          label={advancing ? 'Updating…' : ACTION_LABEL[step] || 'Continue'}
           onPress={onAdvance}
           disabled={advancing}
-          style={{ marginTop: spacing.lg }}
+          style={[{ marginTop: spacing.lg }, highlight && styles.actionHighlight]}
         />
       )}
     </ScrollView>
@@ -313,6 +360,10 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
     advancing,
     advanceTrip,
     finishActiveTrip,
+    navigate,
+    watchEvent,
+    watchMode,
+    atDropoff,
   } = flow;
 
   const [slideReset, setSlideReset] = useState(0);
@@ -355,6 +406,10 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
             catch (err) { Alert.alert('Trip', err.message || 'Could not update.'); }
           }}
           onFinish={finishActiveTrip}
+          onNavigate={() => navigate()}
+          watchEvent={watchEvent}
+          watchMode={watchMode}
+          atDropoff={atDropoff}
         />
       </View>
     );
@@ -580,11 +635,27 @@ const styles = StyleSheet.create({
 
   // Active trip
   activeWrap: { padding: spacing.xl, paddingBottom: spacing.xxl },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg },
   statusPill: {
     alignSelf: 'flex-start', backgroundColor: colors.primarySoft,
     paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: 6,
-    marginBottom: spacing.lg,
   },
+  autoNote: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
+  watchBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+    backgroundColor: colors.warnSoft, borderRadius: radius.md,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, marginBottom: spacing.md,
+  },
+  watchBannerText: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text },
+  navBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
+    borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.md,
+  },
+  navBtnTitle: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text },
+  navBtnSub: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  watchHint: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginBottom: spacing.sm },
+  actionHighlight: { backgroundColor: colors.success },
   statusPillText: { ...type.caption, color: colors.primaryDark, fontFamily: fonts.bodyBold, letterSpacing: 0.5 },
   riderCard: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
