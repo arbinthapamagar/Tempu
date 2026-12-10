@@ -296,17 +296,24 @@ export default function SupportScreen({ underAppBar, onBack, role }) {
 
   return (
     <View style={styles.root}>
+      {/* As a tab under the app bar, the list needs no back arrow (the
+          hamburger is the way out) and, when empty, no "+" either: the empty
+          state already has a "New ticket" button. */}
+      {!(underAppBar && view === 'list' && tickets.length === 0) && (
       <ScreenHeader
         // In the passenger shell this sits under the app's top bar, which
         // already clears the status bar — don't add that inset twice. (Driver
         // mode hides its top bar on this tab, so keep the inset there.)
         style={underAppBar ? { paddingTop: spacing.md } : undefined}
         title={view === 'new' ? 'New ticket' : view === 'thread' ? 'Support ticket' : underAppBar ? '' : 'Support'}
-        left={<Pressable onPress={back} hitSlop={8}><Ionicons name="chevron-back" size={24} color={colors.text} /></Pressable>}
+        left={underAppBar && view === 'list' ? null : (
+          <Pressable onPress={back} hitSlop={8}><Ionicons name="chevron-back" size={24} color={colors.text} /></Pressable>
+        )}
         right={view === 'list' ? (
-          <Pressable onPress={() => setView('new')} hitSlop={8}><Ionicons name="add" size={24} color={colors.primary} /></Pressable>
+          <Pressable onPress={() => setView('new')} hitSlop={8} accessibilityLabel="New ticket"><Ionicons name="add" size={24} color={colors.primary} /></Pressable>
         ) : null}
       />
+      )}
 
       {/* LIST */}
       {view === 'list' && (
@@ -318,7 +325,7 @@ export default function SupportScreen({ underAppBar, onBack, role }) {
             }
           >
             {tickets.length === 0 ? (
-              <Text style={styles.empty}>No support tickets yet. Tap + to start one.</Text>
+              <Text style={styles.empty}>No support tickets yet.</Text>
             ) : tickets.map((t) => (
               <Pressable key={t._id} style={styles.card} onPress={() => openTicket(t._id)}>
                 <View style={{ flex: 1 }}>
