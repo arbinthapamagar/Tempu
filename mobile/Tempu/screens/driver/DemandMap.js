@@ -10,6 +10,12 @@ import { fonts } from '../../theme/type';
 
 const REFRESH_MS = 30000;
 const fmtX = (m) => String(Math.round(m * 100) / 100);
+function kmBetween(a, z) {
+  const R = 6371, r = (d) => (d * Math.PI) / 180;
+  const dLat = r(z.lat - a.lat), dLng = r(z.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(z.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 
 // 1.0x yellow -> 2.0x red
 function heat(m) {
@@ -18,7 +24,7 @@ function heat(m) {
   return { fill: 'rgba(234,179,8,0.24)', stroke: '#eab308', text: '#a16207' };
 }
 
-export default function DemandMap({ coords }) {
+export default function DemandMap({ coords, height = 190, showList = false }) {
   const mapRef = useRef(null);
   const [zones, setZones] = useState([]);
   const fitted = useRef(false);
@@ -38,7 +44,14 @@ export default function DemandMap({ coords }) {
   // Frame me + the busy areas once.
   useEffect(() => {
     if (fitted.current || !mapRef.current) return;
-    const pts = hot.map((z) => ({ latitude: z.lat, longitude: z.lng }));
+    // Each zone's full circle (plus a margin), so a zone never fills the map.
+    const pts = hot.flatMap((z) => {
+      const d = (z.radiusM * 1.6) / 111000;
+      return [
+        { latitude: z.lat - d, longitude: z.lng - d },
+        { latitude: z.lat + d, longitude: z.lng + d },
+      ];
+    });
     if (coords) pts.push({ latitude: coords.lat, longitude: coords.lng });
     if (pts.length < 2) return;
     fitted.current = true;
@@ -59,7 +72,7 @@ export default function DemandMap({ coords }) {
           {hot.length ? `Up to ${fmtX(top)}x fares` : 'Normal demand right now'}
         </Text>
       </View>
-      <View style={styles.mapBox}>
+      <View style={[styles.mapBox, { height }]}>
         <MapView
           ref={mapRef}
           style={StyleSheet.absoluteFill}
@@ -98,6 +111,25 @@ export default function DemandMap({ coords }) {
       <Text style={styles.hint}>
         More requests than drivers in an area raises fares there, up to 2x. Updates every 30 s.
       </Text>
+      {showList && hot.length > 0 && (
+        <View style={styles.list}>
+          {[...hot].sort((a, b) => b.multiplier - a.multiplier).map((z) => {
+            const h = heat(z.multiplier);
+            const km = coords ? kmBetween(coords, z) : null;
+            return (
+              <View key={`row-${z.id}`} style={styles.row}>
+                <View style={[styles.rowBadge, { borderColor: h.stroke }]}>
+                  <Text style={[styles.rowBadgeText, { color: h.text }]}>{fmtX(z.multiplier)}x</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>{z.requests} request{z.requests === 1 ? '' : 's'} · {z.drivers} driver{z.drivers === 1 ? '' : 's'}</Text>
+                  <Text style={styles.rowSub}>{km == null ? 'Busy area' : `${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} from you`}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }
@@ -114,7 +146,13 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
   title: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
   sub: { flex: 1, textAlign: 'right', fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.textMuted },
-  mapBox: { height: 190, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.border },
+  list: { marginTop: 12, gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  rowBadge: { minWidth: 52, alignItems: 'center', paddingVertical: 4, borderRadius: 10, borderWidth: 1.5 },
+  rowBadgeText: { fontFamily: fonts.bodyBold, fontSize: 13 },
+  rowTitle: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text },
+  rowSub: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  mapBox: { borderRadius: 12, overflow: 'hidden', backgroundColor: colors.border },
   label: {
     paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10,
     backgroundColor: '#ffffff', borderWidth: 1.5,
