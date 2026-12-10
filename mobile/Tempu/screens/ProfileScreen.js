@@ -319,6 +319,10 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
 
   return (
     <View style={styles.root}>
+      {/* Under the passenger app bar (hideTitle) the hamburger is the way
+          out: a second back arrow doubled the navigation, so the header row
+          is dropped and Edit moves into the profile row. */}
+      {!hideTitle && (
       <View style={styles.header}>
         <Pressable onPress={onBack} style={styles.backBtn} hitSlop={8}>
           <Ionicons name="chevron-back" size={20} color={colors.text} />
@@ -340,6 +344,7 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
           <Text style={styles.editText}>Edit</Text>
         </Pressable>
       </View>
+      )}
 
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -376,15 +381,27 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
 
           <View style={styles.heroText}>
             <Text style={styles.name} numberOfLines={1}>{profile.name}</Text>
-            <Text style={styles.heroSub} numberOfLines={1}>
-              {[profile.phone, profile.email].filter(Boolean).join('  ·  ')}
-            </Text>
+            {/* One line each: joined, a long email got cut off mid-word. */}
+            {!!profile.phone && <Text style={styles.heroSub} numberOfLines={1}>{profile.phone}</Text>}
+            {!!profile.email && <Text style={styles.heroSub} numberOfLines={1}>{profile.email}</Text>}
             {isDriver && (
               <View style={styles.driverBadge}>
                 <Text style={styles.driverBadgeText}>Driver</Text>
               </View>
             )}
           </View>
+          {hideTitle && (
+            // Icon-only here so the name and email keep the row's width.
+            <Pressable
+              style={styles.editIconBtn}
+              onPress={() => setModal({ type: 'edit-profile' })}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Edit profile"
+            >
+              <Ionicons name="create-outline" size={19} color={colors.text} />
+            </Pressable>
+          )}
         </View>
 
         <View style={styles.statsGrid}>
@@ -1345,6 +1362,15 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontFamily: fonts.bodyBold,
     letterSpacing: -0.3,
+  },
+  editIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
   editBtn: {
     flexDirection: 'row',
