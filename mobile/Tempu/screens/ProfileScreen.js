@@ -23,7 +23,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Linking,
   Switch,
   Text,
   View,
@@ -682,17 +681,6 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
         <Section title="About">
           <Row label="Last login" value={formatDateTime(user?.lastLoginAt)} />
           <Row label="App version" value="1.0.0 (beta)" />
-          {/* Required by the photo's CC BY-SA 4.0 licence. */}
-          <Pressable
-            style={styles.creditRow}
-            onPress={() => Linking.openURL(SAFA_PHOTO_URL).catch(() => {})}
-          >
-            <Text style={styles.creditTitle}>Photo credits</Text>
-            <Text style={styles.creditText}>
-              "Safa Tempo, Kathmandu, Nepal" by (WT-shared) Shoestring at wts wikivoyage,
-              CC BY-SA 4.0. Background removed, plate blurred.
-            </Text>
-          </Pressable>
         </Section>
 
         <Pressable style={styles.signOutBtn} onPress={async () => { await logout(); onSignOut(); }}>
@@ -1315,12 +1303,8 @@ function Metric({ label, value }) {
   );
 }
 
-const SAFA_PHOTO_URL = 'https://commons.wikimedia.org/wiki/File:Safa_Tempo,_Kathmandu,_Nepal.JPG';
 
 const styles = StyleSheet.create({
-  creditRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  creditTitle: { fontSize: 14, fontFamily: fonts.bodySemibold, color: colors.text, marginBottom: 2 },
-  creditText: { fontSize: 12, lineHeight: 17, fontFamily: fonts.body, color: colors.textMuted, textDecorationLine: 'underline' },
   root: { flex: 1, backgroundColor: colors.background },
 
   header: {

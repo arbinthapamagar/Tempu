@@ -28,15 +28,39 @@ import { userApi } from '../../api/user.api';
 import { fonts } from '../../theme/type';
 import TripRating from '../../components/TripRating';
 import DriverTripMap from './DriverTripMap';
-import DemandMap from './DemandMap';
+import { DemandHint } from './DemandScreen';
 import LevelBadge from '../../components/LevelBadge';
 
 function money(n) {
   return `Rs ${Number(n || 0).toLocaleString()}`;
 }
 
-// A single ride request card with a Bid action
-function RequestCard({ trip, alreadyBid, onBid }) {
+// One-tap offers, inDrive style: the customer's price, then a few steps up.
+export function quickOffers(offered) {
+  const base = Math.max(1, Math.round(Number(offered) || 0));
+  const start = Math.ceil((base + 1) / 5) * 5; // next multiple of 5 above the offer
+  return [base, start, start + 5, start + 10, start + 15];
+}
+
+// A single ride request card: tap a price to send the bid right away.
+function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
+  const [sending, setSending] = useState(null);
+  const [sent, setSent] = useState(null);
+  const offers = quickOffers(trip.offeredPrice);
+
+  const send = async (amount) => {
+    if (sending) return;
+    setSending(amount);
+    try {
+      await onQuickBid(trip._id, amount);
+      setSent(amount);
+    } catch (err) {
+      notify('Could not send bid', err.message || 'Try again.');
+    } finally {
+      setSending(null);
+    }
+  };
+
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
@@ -57,17 +81,51 @@ function RequestCard({ trip, alreadyBid, onBid }) {
           <Text style={styles.addr} numberOfLines={1}>{trip.dropoff?.address}</Text>
         </View>
       </View>
-      <View style={styles.cardFoot}>
-        <Text style={styles.vehicle}>{trip.vehicleType}</Text>
-        {alreadyBid ? (
+      {alreadyBid ? (
+        <View style={styles.cardFoot}>
+          <Text style={styles.vehicle}>{trip.vehicleType}</Text>
           <View style={styles.bidPlaced}>
             <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
-            <Text style={styles.bidPlacedText}>Bid placed</Text>
+            <Text style={styles.bidPlacedText}>
+              {sent ? `Offered ${money(sent)} · waiting for the customer` : 'Bid sent · waiting for the customer'}
+            </Text>
           </View>
-        ) : (
-          <Button label="Place bid" size="sm" onPress={() => onBid(trip)} style={styles.bidBtn} />
-        )}
-      </View>
+        </View>
+      ) : (
+        <>
+          <Pressable
+            style={styles.acceptPrice}
+            onPress={() => send(offers[0])}
+            disabled={!!sending}
+            accessibilityRole="button"
+          >
+            <Text style={styles.acceptPriceText}>
+              {sending === offers[0] ? 'Sending…' : `Accept for ${money(offers[0])}`}
+            </Text>
+          </Pressable>
+          <Text style={styles.offerLabel}>Or offer your price</Text>
+          <View style={styles.offerRow}>
+            {offers.slice(1).map((a) => (
+              <Pressable
+                key={a}
+                style={[styles.offerChip, sending === a && styles.offerChipOn]}
+                onPress={() => send(a)}
+                disabled={!!sending}
+                accessibilityRole="button"
+                accessibilityLabel={`Offer Rs ${a}`}
+              >
+                <Text style={[styles.offerChipText, sending === a && { color: '#fff' }]}>{a}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.cardFoot}>
+            <Text style={styles.vehicle}>{trip.vehicleType}</Text>
+            <Pressable onPress={() => onBid(trip)} hitSlop={6}>
+              <Text style={styles.otherAmount}>Other amount</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -356,7 +414,7 @@ const VEHICLE_LABELS = {
   comfort: 'Comfort',
 };
 
-export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
+export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOpenDemand }) {
   const { user } = useAuth();
   const [bidTrip, setBidTrip] = useState(null);
   // Only resolve an image once the vehicle type has loaded — avoids briefly
@@ -540,7 +598,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         >
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <DemandMap coords={coords} />
+          {onOpenDemand ? <DemandHint onPress={onOpenDemand} /> : null}
           <Text style={styles.sectionTitle}>
             Ride requests {nearbyTrips.length ? `(${nearbyTrips.length})` : ''}
           </Text>
@@ -560,6 +618,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
                 trip={trip}
                 alreadyBid={bidTripIds.includes(trip._id)}
                 onBid={setBidTrip}
+                onQuickBid={(id, amount) => placeBid(id, amount, null)}
               />
             ))
           )}
@@ -737,6 +796,27 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   riderInitial: { ...type.h3, color: colors.primaryDark },
+  acceptPrice: {
+    marginTop: spacing.md,
+    paddingVertical: 12,
+    borderRadius: radius.lg,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+  },
+  acceptPriceText: { ...type.bodyBold, color: '#ffffff' },
+  offerLabel: { ...type.caption, color: colors.textMuted, marginTop: spacing.md, marginBottom: 6 },
+  offerRow: { flexDirection: 'row', gap: 8 },
+  offerChip: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderColor: colors.text,
+    alignItems: 'center',
+  },
+  offerChipOn: { backgroundColor: colors.text },
+  offerChipText: { ...type.bodyBold, color: colors.text },
+  otherAmount: { ...type.caption, color: colors.textMuted, textDecorationLine: 'underline' },
   blockCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     alignSelf: 'stretch',

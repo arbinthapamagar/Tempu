@@ -10,12 +10,14 @@ import SupportScreen from '../SupportScreen';
 import DriverEarnings from './DriverEarnings';
 import DriverHome from './DriverHome';
 import useDriverFlow from './useDriverFlow';
+import DemandScreen from './DemandScreen';
 import useBackHandler, { BACK_DEPTH } from '../../utils/useBackHandler';
 import { sendShortcut } from '../../utils/sendShortcut';
 import { fonts } from '../../theme/type';
 
 const TABS = [
   { id: 'home', label: 'Drive', icon: 'car-sport' },
+  { id: 'demand', label: 'Demand', icon: 'flame' },
   { id: 'earnings', label: 'Earnings', icon: 'wallet' },
   { id: 'support', label: 'Support', icon: 'chatbubble-ellipses' },
   { id: 'account', label: 'Account', icon: 'person' },
@@ -279,7 +281,8 @@ export default function DriverShell({ initialOnline, onSwitchToPassenger, onSign
         />
       )}
       <View style={styles.body}>
-        {tab === 'home' && <DriverHome flow={flow} vehicleType={vehicleType} subscriptionDriver={subscriptionDriver} />}
+        {tab === 'home' && <DriverHome flow={flow} vehicleType={vehicleType} subscriptionDriver={subscriptionDriver} onOpenDemand={() => setTab('demand')} />}
+        {tab === 'demand' && <DemandScreen coords={flow.coords} />}
         {tab === 'earnings' && <DriverEarnings />}
         {tab === 'support' && <SupportScreen role="driver" onBack={() => setTab('home')} />}
         {tab === 'account' && (
