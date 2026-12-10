@@ -30,7 +30,7 @@ const PAYMENT_IMAGES = {
 const VEHICLE_IMAGES = {
   comfort: null, // require('../assets/vehicles/comfort.png')
   bike: null, // require('../assets/vehicles/bike.png')
-  scooter: require('../assets/vehicles/scooter.jpg'),
+  scooter: require('../assets/vehicles/scooter.png'),
   tuktuk: require('../assets/vehicles/tuktuk.png'),
   tuktuk_delivery: null, // require('../assets/vehicles/delivery.png')
 };
