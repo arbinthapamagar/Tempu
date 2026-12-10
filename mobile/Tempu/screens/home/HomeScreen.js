@@ -235,6 +235,9 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
             payment={payment}
             tripStatus={tripStatus}
             tripId={tripId}
+            arrived={!!activeTrip?.arrivedAt}
+            pickupCoords={pickupCoords}
+            destCoords={destCoords}
             onComplete={reset}
             onCancel={onCancelActive}
           />

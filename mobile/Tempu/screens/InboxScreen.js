@@ -22,6 +22,7 @@ const NOTIFICATION_META = {
   bid_received: { lib: 'ion', name: 'pricetag', color: colors.text, bg: colors.surfaceMuted },
   bid_accepted: { lib: 'ion', name: 'checkmark-circle', color: colors.primary, bg: colors.primarySoft },
   driver_arriving: { lib: 'ion', name: 'location', color: colors.danger, bg: colors.dangerSoft },
+  driver_arrived: { lib: 'ion', name: 'flag', color: colors.success, bg: colors.surfaceMuted },
   trip_started: { lib: 'mci', name: 'road-variant', color: colors.text, bg: colors.surfaceMuted },
   trip_completed: { lib: 'ion', name: 'flag', color: colors.primary, bg: colors.primarySoft },
   trip_cancelled: { lib: 'ion', name: 'close-circle', color: colors.danger, bg: colors.dangerSoft },
