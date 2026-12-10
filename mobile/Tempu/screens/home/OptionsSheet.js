@@ -62,7 +62,8 @@ export default function OptionsSheet({
   };
 
   return (
-    <Sheet tall>
+    // Capped lower than other tall sheets so the route on the map stays visible.
+    <Sheet tall style={{ maxHeight: '70%' }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 8 }}
@@ -130,7 +131,7 @@ export default function OptionsSheet({
                     </Text>
                     <Text
                       style={[styles.rideNote, selected && styles.subOnDark]}
-                      numberOfLines={2}
+                      numberOfLines={1}
                     >
                       {r.eta} min away • {r.note}
                     </Text>
@@ -278,20 +279,21 @@ const styles = StyleSheet.create({
   rideRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    padding: 16,
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
   },
   rideArt: {
-    width: 64,
-    height: 52,
+    width: 60,
+    height: 46,
     borderRadius: 8,
     backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ridePhoto: { width: 58, height: 46 },
-  rideName: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.text },
-  rideNote: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, marginTop: 2 },
+  ridePhoto: { width: 56, height: 40 },
+  rideName: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },
+  rideNote: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 2 },
   rideRight: { alignItems: 'flex-end' },
   ridePrice: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.text },
   recommended: {

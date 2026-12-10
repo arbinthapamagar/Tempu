@@ -44,7 +44,7 @@ const TAB_TITLES = {
   home: 'Home',
   trips: 'Trips',
   subscribe: 'Subscribe',
-  inbox: 'Notifications',
+  inbox: 'Inbox',
   support: 'Support',
   account: 'Account',
 };
@@ -62,6 +62,7 @@ function AppShell() {
   const [subInitialTab, setSubInitialTab] = useState('active'); // which subscription tab to open on
   const [accountModal, setAccountModal] = useState(null); // e.g. 'add-address' when Home's "Add new place" sends us to Account
   const [menuOpen, setMenuOpen] = useState(false);
+  const [homeStep, setHomeStep] = useState('home');
   const [overlay, setOverlay] = useState(null);
   const [mode, setModeState] = useState('passenger'); // 'passenger' | 'driver'
   const [driverApproved, setDriverApproved] = useState(false);
@@ -282,6 +283,9 @@ function AppShell() {
 
       {!overlay && (
         <View style={styles.body}>
+          {/* Search, map-pick and options bring their own back button; the bar
+              above them read "Home" and doubled the way back. */}
+          {!(tab === 'home' && ['search', 'map-pick', 'options'].includes(homeStep)) && (
           <View style={styles.topbar}>
             <Pressable
               style={styles.menuBtn}
@@ -299,16 +303,18 @@ function AppShell() {
               <BellIcon size={24} color={colors.text} />
             </Pressable>
           </View>
+          )}
           <View style={styles.content}>
             {tab === 'home' && (
               <HomeScreen
+                onStepChange={setHomeStep}
                 onOpenSubscription={() => { setSubInitialTab('browse'); setTab('subscribe'); }}
                 onAddPlace={() => { setAccountModal('add-address'); setTab('account'); }}
               />
             )}
             {tab === 'trips' && <TripsScreen />}
             {tab === 'subscribe' && <SubscriptionScreen onBack={() => setTab('home')} initialTab={subInitialTab} hideHeader />}
-            {tab === 'inbox' && <InboxScreen />}
+            {tab === 'inbox' && <InboxScreen underAppBar />}
             {tab === 'support' && <SupportScreen role="passenger" underAppBar onBack={() => setTab('home')} />}
             {tab === 'account' && (
               <ProfileScreen

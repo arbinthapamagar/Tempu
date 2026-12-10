@@ -23,8 +23,14 @@ import useBackHandler from '../../utils/useBackHandler';
 import { useAuth } from '../../context/AuthContext';
 import { fonts } from '../../theme/type';
 
-export default function HomeScreen({ onOpenSubscription, onAddPlace }) {
+export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChange }) {
   const flow = useRideFlow();
+
+  // Lets the shell hide its app bar on steps that bring their own header.
+  useEffect(() => {
+    onStepChange?.(flow.step);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flow.step]);
   const { user, refreshUser } = useAuth();
 
   // Fresh wallet balance when choosing how to pay, and after a trip ends
