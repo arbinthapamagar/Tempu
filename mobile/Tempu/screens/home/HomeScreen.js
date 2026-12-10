@@ -166,6 +166,7 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
             pickup={pickup}
             setPickup={setPickup}
             setPickupCoords={setPickupCoords}
+            pickupCoords={pickupCoords}
             destination={destination}
             setDestination={setDestination}
             onPick={goToOptions}
@@ -206,6 +207,8 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
               offeredPrice={offeredPrice}
               setOfferedPrice={setOfferedPrice}
               standardFare={standardFare}
+              fares={flow.fares}
+              fareError={flow.fareError}
               onConfirm={requestRide}
               loading={creatingTrip}
               payment={payment}

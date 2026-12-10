@@ -109,27 +109,41 @@ export default function useRideFlow() {
     return () => { cancelled = true; };
   }, []);
 
-  // Fetch the standard fare (bid floor) once we're choosing a ride and have a route
+  // Standard fare for every vehicle on this route, so each ride card shows its
+  // real price (not a fixed number) and the selected one is the bid floor.
+  const [fares, setFares] = useState({});
+  const [fareError, setFareError] = useState('');
   useEffect(() => {
-    if (step !== 'options' || !vehicleId || !pickupCoords || !destCoords) {
-      setStandardFare(null);
+    if (step !== 'options' || !pickupCoords || !destCoords) {
+      setFares({});
+      setFareError('');
       return;
     }
     let cancelled = false;
     (async () => {
-      try {
-        const res = await userApi.getFareQuote({
-          vehicleType: vehicleId,
-          lat1: pickupCoords.lat, lng1: pickupCoords.lng,
-          lat2: destCoords.lat, lng2: destCoords.lng,
-        });
-        if (!cancelled) setStandardFare(res.data?.standardFare ?? null);
-      } catch {
-        if (!cancelled) setStandardFare(null); // server still enforces on create
-      }
+      const entries = await Promise.all(VEHICLE_TYPES.map(async (v) => {
+        try {
+          const res = await userApi.getFareQuote({
+            vehicleType: v.id,
+            lat1: pickupCoords.lat, lng1: pickupCoords.lng,
+            lat2: destCoords.lat, lng2: destCoords.lng,
+          });
+          return [v.id, res.data?.standardFare ?? null, null];
+        } catch (err) {
+          return [v.id, null, err?.message || null]; // server still enforces on create
+        }
+      }));
+      if (cancelled) return;
+      setFares(Object.fromEntries(entries.filter(([, f]) => f != null).map(([id, f]) => [id, f])));
+      // e.g. "Pickup and drop-off are 1712 km apart..." - show it on the sheet.
+      setFareError(entries.every(([, f]) => f == null) ? entries.find(([, , e]) => e)?.[2] || '' : '');
     })();
     return () => { cancelled = true; };
-  }, [step, vehicleId, pickupCoords, destCoords]);
+  }, [step, pickupCoords, destCoords]);
+
+  useEffect(() => {
+    setStandardFare(fares[vehicleId] ?? null);
+  }, [fares, vehicleId]);
 
   // Poll bids while in bidding step
   useEffect(() => {
@@ -402,6 +416,8 @@ export default function useRideFlow() {
     setTripStatus,
     locating,
     standardFare,
+    fares,
+    fareError,
     tripId,
     bids,
     creatingTrip,

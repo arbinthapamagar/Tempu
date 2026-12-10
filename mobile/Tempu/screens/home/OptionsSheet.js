@@ -32,6 +32,8 @@ export default function OptionsSheet({
   offeredPrice,
   setOfferedPrice,
   standardFare = null,
+  fares = {},
+  fareError = '',
   onConfirm,
   loading = false,
   payment = 'cash',
@@ -39,7 +41,9 @@ export default function OptionsSheet({
   walletBalance = 0,
 }) {
   const vehicle = VEHICLE_TYPES.find((v) => v.id === vehicleId);
-  const suggested = vehicle?.baseFare ?? 0;
+  // Real fare for this route when the server quoted one, else the fixed default.
+  const fareOf = (r) => fares?.[r.id] ?? r.baseFare;
+  const suggested = vehicle ? fareOf(vehicle) : 0;
   const floor = standardFare && standardFare > 0 ? standardFare : MIN_FARE;
   const priceNum = Number(offeredPrice) || 0;
   const pickupReady = !!pickup && pickup.trim().length > 0;
@@ -49,11 +53,11 @@ export default function OptionsSheet({
   const walletShort = payment === 'wallet' && walletBalance < priceNum;
   const canConfirm = priceNum >= floor && pickupReady && destReady && !walletShort;
 
-  // Once the standard fare is known, never let the offer sit below it.
+  // When this route's fare arrives (or the vehicle changes), start the offer
+  // at that fare; the rider can raise it with +. Never below it.
   useEffect(() => {
-    if (standardFare && priceNum < standardFare) {
-      setOfferedPrice(String(standardFare));
-    }
+    if (standardFare) setOfferedPrice(String(standardFare));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [standardFare]);
 
   const selectVehicle = (id, baseFare) => {
@@ -105,7 +109,7 @@ export default function OptionsSheet({
         <View style={styles.rideList}>
           {VEHICLE_TYPES.map((r, i) => {
             const selected = r.id === vehicleId;
-            const current = Number(offeredPrice) || r.baseFare;
+            const current = Number(offeredPrice) || fareOf(r);
             const bump = (delta) =>
               setOfferedPrice(String(Math.max(floor, current + delta)));
             const photo = VEHICLE_PHOTO[r.id];
@@ -115,7 +119,7 @@ export default function OptionsSheet({
                 style={[styles.rideCard, selected && styles.rideCardSelected]}
               >
                 <Pressable
-                  onPress={() => selectVehicle(r.id, r.baseFare)}
+                  onPress={() => selectVehicle(r.id, fareOf(r))}
                   style={styles.rideRow}
                 >
                   <View style={styles.rideArt}>
@@ -139,7 +143,7 @@ export default function OptionsSheet({
                   <View style={styles.rideRight}>
                     <Text style={[styles.ridePrice, selected && styles.textOnDark]}>
                       {/* The suggested fare; the rider's own offer is the stepper below. */}
-                      Rs {selected ? Math.max(r.baseFare, floor) : r.baseFare}
+                      Rs {selected ? Math.max(fareOf(r), floor) : fareOf(r)}
                     </Text>
                     {selected && (
                       <Text
@@ -197,6 +201,8 @@ export default function OptionsSheet({
             Not enough in your wallet for Rs {priceNum}. Top up from Account, or pay cash.
           </Text>
         ) : null}
+
+        {fareError ? <Text style={styles.payWarn}>{fareError}</Text> : null}
 
         {/* Bidding hint */}
         <View style={styles.hintRow}>
