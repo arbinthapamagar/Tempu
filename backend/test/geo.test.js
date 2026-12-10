@@ -90,3 +90,19 @@ test('GET /users/geo/autocomplete — short query returns empty without a provid
     assert.equal(payload.data.provider, 'none');
     assert.deepEqual(payload.data.predictions, []);
 });
+
+import { stripHtml, osrmStepText } from '../src/controller/geo.controller.js';
+
+test('stripHtml — Google step html to plain text', () => {
+    assert.equal(stripHtml('Turn <b>left</b> onto <b>Ring Rd</b>'), 'Turn left onto Ring Rd');
+    assert.equal(
+        stripHtml('Turn <b>right</b><div style="font-size:0.9em">Destination will be on the left</div>'),
+        'Turn right. Destination will be on the left'
+    );
+});
+
+test('osrmStepText — readable sentences', () => {
+    assert.equal(osrmStepText({ name: 'Ring Road', maneuver: { type: 'turn', modifier: 'left' } }), 'Turn left onto Ring Road');
+    assert.equal(osrmStepText({ name: '', maneuver: { type: 'arrive' } }), 'Arrive at the destination');
+    assert.equal(osrmStepText({ name: 'Hadigaun Marg', maneuver: { type: 'roundabout', exit: 2 } }), 'At the roundabout, take exit 2 onto Hadigaun Marg');
+});
