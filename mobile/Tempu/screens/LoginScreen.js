@@ -201,8 +201,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   brand: {
-    height: 44,
-    width: 118,
+    height: 30,
+    width: 114,
   },
   headerBtn: {
     width: 40,

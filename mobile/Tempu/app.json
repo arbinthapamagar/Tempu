@@ -25,7 +25,7 @@
       "package": "com.arbeenbabu.tempu",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#0F5C3A"
       },
       "edgeToEdgeEnabled": true,
       "permissions": [

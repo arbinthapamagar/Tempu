@@ -58,7 +58,7 @@ function timeAgo(value) {
   return new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
 }
 
-export default function InboxScreen() {
+export default function InboxScreen({ underAppBar }) {
   const [tab, setTab] = useState('notifications');
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -94,10 +94,15 @@ export default function InboxScreen() {
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Inbox</Text>
-        <Text style={styles.headerSubtitle}>Your alerts and trip updates</Text>
-      </View>
+      {/* Under the passenger app bar the bar already names the screen. */}
+      {underAppBar ? (
+        <View style={{ height: spacing.md }} />
+      ) : (
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Inbox</Text>
+          <Text style={styles.headerSubtitle}>Your alerts and trip updates</Text>
+        </View>
+      )}
 
       <View style={styles.tabs}>
         {TABS.map((t) => {

@@ -144,8 +144,8 @@ const styles = StyleSheet.create({
   header: { marginBottom: 40 },
   // logo-wordmark.png is 1266x358 (~3.5:1); same size as the role-select header.
   brand: {
-    height: 44,
-    width: 156,
+    height: 30,
+    width: 114,
     marginBottom: 20,
   },
   title: {

@@ -102,6 +102,8 @@ export default function RegisterScreen({ onBack, onGoToLogin, onRegistered }) {
               value={name}
               onChangeText={setName}
               placeholder="Your name"
+              autoComplete="name"
+              textContentType="name"
               placeholderTextColor={colors.textFaint}
               style={styles.input}
               autoCapitalize="words"
@@ -115,6 +117,8 @@ export default function RegisterScreen({ onBack, onGoToLogin, onRegistered }) {
               value={phone}
               onChangeText={(v) => setPhone(v.replace(/\D/g, ''))} // digits only
               placeholder="98XXXXXXXX"
+              autoComplete="tel"
+              textContentType="telephoneNumber"
               placeholderTextColor={colors.textFaint}
               keyboardType="phone-pad"
               inputMode="numeric"
@@ -132,6 +136,8 @@ export default function RegisterScreen({ onBack, onGoToLogin, onRegistered }) {
               value={email}
               onChangeText={setEmail}
               placeholder="you@example.com"
+              autoComplete="email"
+              textContentType="emailAddress"
               placeholderTextColor={colors.textFaint}
               keyboardType="email-address"
               autoCapitalize="none"
@@ -173,6 +179,8 @@ export default function RegisterScreen({ onBack, onGoToLogin, onRegistered }) {
                 value={password}
                 onChangeText={setPassword}
                 placeholder="At least 8 characters"
+                autoComplete="new-password"
+                textContentType="newPassword"
                 placeholderTextColor={colors.textFaint}
                 secureTextEntry={!showPassword}
                 style={[styles.input, styles.passwordInput]}
@@ -196,6 +204,8 @@ export default function RegisterScreen({ onBack, onGoToLogin, onRegistered }) {
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               placeholder="Re-enter password"
+              autoComplete="new-password"
+              textContentType="newPassword"
               placeholderTextColor={colors.textFaint}
               secureTextEntry={!showPassword}
               style={styles.input}
@@ -265,8 +275,8 @@ const styles = StyleSheet.create({
   header: { marginBottom: 24 },
   // logo-wordmark.png is 1266x358 (~3.5:1), same size as the other auth screens.
   brand: {
-    height: 44,
-    width: 156,
+    height: 30,
+    width: 114,
     marginBottom: 20,
   },
   title: {

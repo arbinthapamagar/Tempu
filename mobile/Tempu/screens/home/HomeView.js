@@ -20,7 +20,6 @@ const SERVICES = [
   { id: 'rickshaw', label: 'Tempu', img: require('../../assets/ev-tuktuk.png'), bigLabel: true },
   { id: 'scooter', label: 'Scooter', img: require('../../assets/ev-scooter.png'), bigLabel: true },
   { id: 'delivery', label: 'Delivery', img: require('../../assets/ev-delivery.png'), bigLabel: true },
-  { id: 'subscribe', label: 'Monthly plan', icon: 'calendar-month-outline', lib: 'mci', bigLabel: true },
 ];
 
 const SAVED_PLACE_ICON = { home: 'home', work: 'briefcase' };
@@ -97,11 +96,9 @@ export default function HomeView({ onTapSearch, onPickSaved, onSubscribe, onAddP
             <Text style={styles.seeAll}>See all</Text>
           </Pressable>
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.serviceRow}
-        >
+        {/* Three services fit side by side on any phone, so no sideways
+            scroll — the old fourth card sat off-screen where nobody saw it. */}
+        <View style={styles.serviceRow}>
           {SERVICES.map((s) => {
             const active = s.id === selected;
             const dark = s.dark;
@@ -145,7 +142,22 @@ export default function HomeView({ onTapSearch, onPickSaved, onSubscribe, onAddP
               </Pressable>
             );
           })}
-        </ScrollView>
+        </View>
+
+        {/* Monthly plan: its own row instead of a hidden fourth card */}
+        <Pressable
+          style={styles.planRow}
+          onPress={() => { hapticPick(); onSubscribe?.(); }}
+        >
+          <View style={styles.planIcon}>
+            <MaterialCommunityIcons name="calendar-month-outline" size={22} color={colors.text} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.planTitle}>Monthly plan</Text>
+            <Text style={styles.planSub}>Pay monthly for your regular rides</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+        </Pressable>
 
         {/* Saved places */}
         <Text style={[styles.sectionTitle, { marginTop: 14, marginBottom: 8 }]}>
@@ -281,9 +293,31 @@ const styles = StyleSheet.create({
   seeAllRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   seeAll: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.primary },
 
-  serviceRow: { gap: 10, paddingHorizontal: 20, paddingVertical: 8 },
+  serviceRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingVertical: 8 },
+  planRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginHorizontal: 20,
+    marginTop: 6,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  planIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planTitle: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text },
+  planSub: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 2 },
   serviceCard: {
-    width: 120,
+    flex: 1,
     backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 10,
@@ -305,7 +339,7 @@ const styles = StyleSheet.create({
   },
   serviceIconDark: { backgroundColor: 'rgba(255,255,255,0.1)' },
   // Vehicle photo icons: large and no background bubble.
-  serviceIconImage: { width: 106, height: 106, borderRadius: 0, backgroundColor: 'transparent' },
+  serviceIconImage: { width: '100%', height: 72, borderRadius: 0, backgroundColor: 'transparent' },
   serviceLabel: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
   serviceLabelBig: { fontSize: 15 },
   serviceSub: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted },

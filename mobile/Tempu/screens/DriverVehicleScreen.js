@@ -502,8 +502,8 @@ const styles = StyleSheet.create({
   header: { marginBottom: 28 },
   // logo-wordmark.png is 1266x358 (~3.5:1), same size as the other auth screens.
   brand: {
-    height: 44,
-    width: 156,
+    height: 30,
+    width: 114,
     marginBottom: 16,
   },
   steps: {

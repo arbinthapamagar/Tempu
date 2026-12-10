@@ -133,8 +133,8 @@ const styles = StyleSheet.create({
   },
   // logo-wordmark.png is 1266x358 (~3.5:1); keep that ratio or it shrinks.
   brand: {
-    height: 44,
-    width: 156,
+    height: 30,
+    width: 114,
   },
   headerBtn: {
     width: 40,
