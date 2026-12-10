@@ -1,8 +1,10 @@
+import { notify } from '../../utils/notify';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Animated,
   Image,
   Linking,
@@ -25,6 +27,9 @@ import { ACTION_LABEL, tripStep } from './useDriverFlow';
 import { userApi } from '../../api/user.api';
 import { fonts } from '../../theme/type';
 import TripRating from '../../components/TripRating';
+import DriverTripMap from './DriverTripMap';
+import DemandMap from './DemandMap';
+import LevelBadge from '../../components/LevelBadge';
 
 function money(n) {
   return `Rs ${Number(n || 0).toLocaleString()}`;
@@ -35,7 +40,10 @@ function RequestCard({ trip, alreadyBid, onBid }) {
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
-        <Text style={styles.rider}>{trip.userId?.name || 'Rider'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+          <Text style={styles.rider}>{trip.userId?.name || 'Rider'}</Text>
+          <LevelBadge level={trip.riderLevel} />
+        </View>
         <Text style={styles.offered}>{money(trip.offeredPrice)}</Text>
       </View>
       <View style={styles.route}>
@@ -143,7 +151,7 @@ const WATCH_BANNER = {
 };
 
 // Active trip: drive it to completion
-function ActiveTrip({ trip, advancing, onAdvance, onFinish, onNavigate, watchEvent, watchMode, atDropoff }) {
+function ActiveTrip({ trip, coords, advancing, onAdvance, onFinish, onNavigate, onCancel, watchEvent, watchMode, atDropoff }) {
   const completed = trip.status === 'completed';
   const phone = trip.userId?.phone;
   const step = tripStep(trip);
@@ -171,6 +179,8 @@ function ActiveTrip({ trip, advancing, onAdvance, onFinish, onNavigate, watchEve
           <Text style={styles.watchBannerText}>{banner.text}</Text>
         </View>
       ) : null}
+
+      {!completed && <DriverTripMap trip={trip} coords={coords} onTrip={step === 'onTrip'} />}
 
       <View style={styles.riderCard}>
         <View style={styles.riderAvatar}>
@@ -248,6 +258,13 @@ function ActiveTrip({ trip, advancing, onAdvance, onFinish, onNavigate, watchEve
           style={[{ marginTop: spacing.lg }, highlight && styles.actionHighlight]}
         />
       )}
+
+      {!completed && step !== 'onTrip' ? (
+        <Pressable style={styles.cancelRide} onPress={onCancel} accessibilityRole="button">
+          <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
+          <Text style={styles.cancelRideText}>Cancel ride</Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }
@@ -349,6 +366,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
   const {
     online,
     togglingOnline,
+    coords,
     toggleOnline,
     refreshNearby,
     nearbyTrips,
@@ -360,6 +378,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
     advancing,
     advanceTrip,
     finishActiveTrip,
+    cancelActiveTrip,
     navigate,
     watchEvent,
     watchMode,
@@ -386,10 +405,24 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
     try {
       await toggleOnline(true);
     } catch (err) {
-      Alert.alert('Status', err.message || 'Could not go online.');
+      notify('Could not go online', err.message || 'Please try again.');
       setSlideReset((n) => n + 1);
     }
   };
+
+  // Cancellation block: while it lasts the driver can't go online.
+  const [blockedUntil, setBlockedUntil] = useState(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (online || activeTrip) return undefined;
+    let alive = true;
+    userApi.getStanding()
+      .then((r) => { if (alive) setBlockedUntil(r?.data?.driver?.cancel?.blockedUntil || null); })
+      .catch(() => {});
+    const id = setInterval(() => setTick((n) => n + 1), 30000);
+    return () => { alive = false; clearInterval(id); };
+  }, [online, activeTrip]);
+  const blockMins = blockedUntil ? Math.ceil((new Date(blockedUntil).getTime() - Date.now()) / 60000) : 0;
 
   // Driving an active trip takes over the whole screen
   if (activeTrip) {
@@ -400,6 +433,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
         </View>
         <ActiveTrip
           trip={activeTrip}
+          coords={coords}
           advancing={advancing}
           onAdvance={async () => {
             try { await advanceTrip(); }
@@ -407,6 +441,29 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
           }}
           onFinish={finishActiveTrip}
           onNavigate={() => navigate()}
+          onCancel={() => {
+            const go = async () => {
+              try {
+                const st = await cancelActiveTrip('Driver cancelled');
+                if (st?.blocked) {
+                  notify('Blocked for 30 min', `You cancelled ${st.recent} rides in 24 hours, so you can't take rides for 30 minutes.`);
+                } else if (st) {
+                  notify('Ride cancelled', `Cancellations in 24 h: ${st.recent} of ${st.limit}. At ${st.limit} you're blocked for 30 minutes.`);
+                }
+              } catch (err) {
+                notify('Cancel ride', err.message || 'Could not cancel.');
+              }
+            };
+            const msg = 'The customer will have to book again. 3 cancellations in 24 hours blocks you from rides for 30 minutes.';
+            if (Platform.OS === 'web') {
+              if (window.confirm(`Cancel this ride?\n\n${msg}`)) go();
+            } else {
+              Alert.alert('Cancel this ride?', msg, [
+                { text: 'Keep ride', style: 'cancel' },
+                { text: 'Cancel ride', style: 'destructive', onPress: go },
+              ]);
+            }
+          }}
           watchEvent={watchEvent}
           watchMode={watchMode}
           atDropoff={atDropoff}
@@ -458,11 +515,23 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
             <Text style={styles.emptySub}>
               Go online to start receiving nearby ride requests.
             </Text>
-            <SlideToGoOnline
-              onConfirm={onSlideConfirm}
-              disabled={togglingOnline}
-              resetSignal={slideReset}
-            />
+            {blockMins > 0 ? (
+              <View style={styles.blockCard}>
+                <Ionicons name="lock-closed" size={20} color={colors.danger} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.blockTitle}>Ride pause: {blockMins} min left</Text>
+                  <Text style={styles.blockSub}>
+                    You cancelled 3 rides in 24 hours. You can go online again after the pause.
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <SlideToGoOnline
+                onConfirm={onSlideConfirm}
+                disabled={togglingOnline}
+                resetSignal={slideReset}
+              />
+            )}
           </View>
         </ScrollView>
       ) : (
@@ -471,6 +540,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         >
           {error ? <Text style={styles.error}>{error}</Text> : null}
+          <DemandMap coords={coords} />
           <Text style={styles.sectionTitle}>
             Ride requests {nearbyTrips.length ? `(${nearbyTrips.length})` : ''}
           </Text>
@@ -667,6 +737,19 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   riderInitial: { ...type.h3, color: colors.primaryDark },
+  blockCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    alignSelf: 'stretch',
+    padding: 14, borderRadius: 14,
+    backgroundColor: '#fdecec',
+  },
+  blockTitle: { ...type.bodyBold, color: colors.danger },
+  blockSub: { ...type.caption, color: colors.text, marginTop: 2 },
+  cancelRide: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    marginTop: spacing.md, paddingVertical: 10,
+  },
+  cancelRideText: { ...type.bodyBold, color: colors.danger },
   riderName: { ...type.bodyBold, color: colors.text },
   fare: { ...type.caption, color: colors.textMuted },
   payNote: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text, marginTop: 2 },

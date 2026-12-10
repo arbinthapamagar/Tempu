@@ -1,3 +1,5 @@
+import LevelBadge from '../../components/LevelBadge';
+import { levelIdFor } from '../../utils/levels';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -127,6 +129,7 @@ export default function BiddingSheet({ vehicle, offeredPrice, bids = [], onAccep
                 <View style={{ flex: 1 }}>
                   <View style={styles.bidTopRow}>
                     <Text style={styles.bidName}>{driverName}</Text>
+                    <LevelBadge level={levelIdFor(driver.totalRides)} />
                     {rating > 0 && (
                       <View style={styles.ratingPill}>
                         <StarIcon size={11} />

@@ -6,7 +6,7 @@ import { updateLocation, getSavedAddresses, addSavedAddress, updateSavedAddress,
 import { getWallet, getTransactions } from '../controller/users/user.wallet.controller.js';
 import { getPaymentMethods, initiateTopup, getTopupStatus } from '../controller/users/user.payment.controller.js';
 import { getNotifications, markAsRead, markAllAsRead, deleteNotification } from '../controller/users/user.notification.controller.js';
-import { getTripHistory, getTripById, getFareQuote, getActiveTrip } from '../controller/users/user.trip.controller.js';
+import { getTripHistory, getTripById, getFareQuote, getActiveTrip, getMyStanding, getDemandZones } from '../controller/users/user.trip.controller.js';
 import { createReview, getMyReviews, driverCreateReview } from '../controller/users/user.review.controller.js';
 import {
     getMySubscriptions, createSubscription, getSubscriptionById,
@@ -58,6 +58,8 @@ userRouter.delete('/notifications/:id', deleteNotification);
 
 // Trips
 userRouter.get('/fare-quote', getFareQuote);
+userRouter.get('/standing', getMyStanding);
+userRouter.get('/demand', getDemandZones);
 
 // Place search / geocoding proxy (Google when the admin has set a key, else free
 // OSM/Nominatim). Keeps the Google Maps key server-side.

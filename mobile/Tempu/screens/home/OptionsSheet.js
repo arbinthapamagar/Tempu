@@ -15,6 +15,7 @@ import { colors } from '../../theme';
 import { fonts } from '../../theme/type';
 
 const MIN_FARE = 50;
+const fmtX = (m) => String(Math.round(m * 100) / 100);
 const FARE_STEP = 20;
 
 // Same photos as the Home service cards, so a ride looks the same everywhere.
@@ -34,6 +35,7 @@ export default function OptionsSheet({
   standardFare = null,
   fares = {},
   fareError = '',
+  surge = 1,
   onConfirm,
   loading = false,
   payment = 'cash',
@@ -104,6 +106,15 @@ export default function OptionsSheet({
             Pickup not detected - set it from the search screen to continue.
           </Text>
         )}
+
+        {surge > 1 ? (
+          <View style={styles.surgeRow}>
+            <Ionicons name="flame" size={15} color="#c2410c" />
+            <Text style={styles.surgeText}>
+              High demand here: fares are {fmtX(surge)}x right now because many people are booking nearby.
+            </Text>
+          </View>
+        ) : null}
 
         {/* Vehicle list */}
         <View style={styles.rideList}>
@@ -360,6 +371,12 @@ const styles = StyleSheet.create({
   payOptionOn: { backgroundColor: colors.surfaceMuted },
   payText: { flexShrink: 1, fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.text },
   payTextOff: { fontFamily: fonts.body, color: colors.textMuted },
+  surgeRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    marginTop: 10, padding: 10, borderRadius: 10,
+    backgroundColor: '#fff4ec',
+  },
+  surgeText: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 12, color: '#9a3412' },
   payWarn: { fontFamily: fonts.body, fontSize: 12, color: colors.danger, marginTop: 6 },
 
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingHorizontal: 4 },

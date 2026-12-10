@@ -8,6 +8,8 @@ import { Notification } from '../models/notification.model.js';
 import { Pricing } from '../models/pricing.model.js';
 import { tiersFor, compatibleTypes, metresBetween } from '../config/dispatch.js';
 import { computeStandardFare, MAX_TRIP_KM } from '../utils/fareCalc.js';
+import { customerCancelStanding, driverCancelStanding, surgeForPickup } from '../utils/standingService.js';
+import { blockMessage } from '../utils/cancelPolicy.js';
 import { computeRideFee } from '../utils/rideFee.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
@@ -41,10 +43,17 @@ const createTrip = asyncHandler(async (req, res) => {
         throw new apiError(400, `Pickup and drop-off are ${Math.round(metres / 1000)} km apart. Tempu rides are within the city, so check your pickup location.`);
     }
 
-    // Bid floor: the offer must be at least the standard fare from Pricing Control.
+    // Cancelled too many accepted rides lately -> short block.
+    const standing = await customerCancelStanding(req.user._id);
+    if (standing.blocked) throw new apiError(403, blockMessage(standing, 'customer'));
+
+    // Bid floor: the offer must be at least the standard fare from Pricing Control
+    // (with the demand-zone multiplier at the pickup).
     const pricing = await Pricing.findOne({ key: 'global' });
     if (pricing) {
-        const standard = computeStandardFare(pricing, { vehicleType, distanceKm: metres / 1000 });
+        const [lng0, lat0] = pickup.location.coordinates.map(Number);
+        const surge = await surgeForPickup({ lat: lat0, lng: lng0 });
+        const standard = computeStandardFare(pricing, { vehicleType, distanceKm: metres / 1000, surge });
         if (standard && parseFloat(offeredPrice) < standard) {
             throw new apiError(400, `Your bid must be at least NPR ${standard} (the standard fare). You can offer more, not less.`);
         }
@@ -158,7 +167,40 @@ const cancelTrip = asyncHandler(async (req, res) => {
         });
     }
 
-    return res.status(200).json(new apiResponse(200, trip, 'Trip cancelled'));
+    // Tell the app how close the customer is to a cancellation block.
+    const standing = await customerCancelStanding(req.user._id);
+    return res.status(200).json(new apiResponse(200, { ...trip.toObject(), standing }, 'Trip cancelled'));
+});
+
+// Driver backs out of an accepted ride (before it starts). Counts toward the
+// cancellation block.
+const cancelTripByDriver = asyncHandler(async (req, res) => {
+    const { reason } = req.body || {};
+    const driver = req.driver;
+    const trip = await Trip.findOne({ _id: req.params.id, driverId: driver._id });
+    if (!trip) throw new apiError(404, 'Trip not found');
+    if (!['accepted', 'arriving'].includes(trip.status)) {
+        throw new apiError(400, trip.status === 'started' ? 'The trip has started. Complete it instead.' : 'This trip cannot be cancelled');
+    }
+
+    trip.status = 'cancelled';
+    trip.cancelledBy = 'driver';
+    trip.cancelReason = reason || null;
+    trip.cancelledAt = new Date();
+    await trip.save();
+
+    await Driver.findByIdAndUpdate(driver._id, { isOnRide: false, $inc: { cancelledRides: 1 } });
+    await Notification.create({
+        userId: trip.userId,
+        title: 'Driver cancelled',
+        body: 'Your driver cancelled the ride. Please request again.',
+        type: 'trip_cancelled',
+        refId: trip._id,
+    });
+
+    const standing = await driverCancelStanding(driver._id);
+    if (standing.blocked) await Driver.findByIdAndUpdate(driver._id, { isOnline: false });
+    return res.status(200).json(new apiResponse(200, { trip, standing }, 'Ride cancelled'));
 });
 
 const updateTripStatusByDriver = asyncHandler(async (req, res) => {
@@ -381,4 +423,4 @@ const getNearbyDrivers = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, drivers, 'Nearby drivers fetched'));
 });
 
-export { createTrip, getTripById, cancelTrip, updateTripStatusByDriver, markTripArrived, getNearbyDrivers };
+export { createTrip, getTripById, cancelTrip, cancelTripByDriver, updateTripStatusByDriver, markTripArrived, getNearbyDrivers };

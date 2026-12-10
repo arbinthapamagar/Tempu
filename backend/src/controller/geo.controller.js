@@ -196,13 +196,51 @@ async function googleDirections(from, to, key) {
         polyline: decodePolyline(route?.overview_polyline?.points),
         distanceMeters: leg?.distance?.value ?? 0,
         durationSeconds: leg?.duration?.value ?? 0,
+        steps: (leg?.steps || []).map((st) => ({
+            text: stripHtml(st.html_instructions),
+            maneuver: st.maneuver || null,
+            distanceMeters: st.distance?.value ?? 0,
+            lat: st.start_location?.lat,
+            lng: st.start_location?.lng,
+        })),
     };
+}
+
+// Google wraps road names in <b>; "Destination will be on the left" comes in a <div>.
+export function stripHtml(html = '') {
+    return String(html)
+        .replace(/<div[^>]*>/g, '. ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ')
+        .replace(/\s+\./g, '.')
+        .trim();
+}
+
+// OSRM step -> a short sentence like Google's ("Turn left onto Ring Road").
+export function osrmStepText(step) {
+    const m = step?.maneuver || {};
+    const road = step?.name ? ` onto ${step.name}` : '';
+    const dir = m.modifier ? ` ${m.modifier}` : '';
+    switch (m.type) {
+        case 'depart': return `Head out${step?.name ? ` on ${step.name}` : ''}`;
+        case 'arrive': return 'Arrive at the destination';
+        case 'roundabout':
+        case 'rotary': return `At the roundabout, take exit ${m.exit || 1}${road}`;
+        case 'continue':
+        case 'new name': return `Continue${dir}${road}`;
+        case 'merge': return `Merge${dir}${road}`;
+        case 'fork': return `Keep${dir} at the fork${road}`;
+        case 'end of road': return `At the end of the road, turn${dir}${road}`;
+        default: return `Turn${dir}${road}`;
+    }
 }
 
 async function osrmDirections(from, to) {
     const url =
         `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}` +
-        '?overview=full&geometries=polyline';
+        '?overview=full&geometries=polyline&steps=true';
     const data = await fetchJson(url);
     if (data.code !== 'Ok') throw new apiError(502, `OSRM: ${data.code || 'routing error'}`);
     const route = data.routes?.[0];
@@ -210,6 +248,13 @@ async function osrmDirections(from, to) {
         polyline: decodePolyline(route?.geometry),
         distanceMeters: route?.distance ?? 0,
         durationSeconds: route?.duration ?? 0,
+        steps: (route?.legs?.[0]?.steps || []).map((st) => ({
+            text: osrmStepText(st),
+            maneuver: [st.maneuver?.type, st.maneuver?.modifier].filter(Boolean).join('-').replace(/ /g, '-') || null,
+            distanceMeters: st.distance ?? 0,
+            lat: st.maneuver?.location?.[1],
+            lng: st.maneuver?.location?.[0],
+        })),
     };
 }
 
@@ -240,6 +285,7 @@ const directions = asyncHandler(async (req, res) => {
         distanceText: fmtDistance(r.distanceMeters),
         durationSeconds: r.durationSeconds,
         durationText: fmtDuration(r.durationSeconds),
+        steps: (r.steps || []).map((st) => ({ ...st, distanceText: fmtDistance(st.distanceMeters) })),
     }, 'Directions fetched'));
 });
 

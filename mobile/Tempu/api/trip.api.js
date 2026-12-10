@@ -8,6 +8,8 @@ export const tripApi = {
   updateStatus: (id, status, source) =>
     api.put(`/trips/${id}/status`, source ? { status, source } : { status }),
   markArrived: (id) => api.put(`/trips/${id}/arrived`),
+  // Driver backs out of an accepted ride (counts toward the 30-min block).
+  driverCancel: (id, reason) => api.put(`/trips/${id}/driver-cancel`, { reason }),
   getNearbyDrivers: (params) => {
     const qs = new URLSearchParams(params).toString();
     return api.get(`/trips/nearby-drivers?${qs}`);

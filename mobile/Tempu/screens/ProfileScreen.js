@@ -1,3 +1,4 @@
+import LevelCard from '../components/LevelCard';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -424,6 +425,8 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
             last
           />
         </View>
+
+        <LevelCard as={onSwitchToPassenger ? 'driver' : 'customer'} />
 
         {isDriver && onSwitchToDriver && (
           <Pressable style={styles.switchModeCard} onPress={onSwitchToDriver}>
