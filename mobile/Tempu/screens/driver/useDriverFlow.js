@@ -1,23 +1,42 @@
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { bidApi, tripApi } from '../../api/trip.api';
 import { userApi } from '../../api/user.api';
+import { openGoogleMaps } from '../../utils/openNavigation';
+import { toLatLng } from '../../utils/geo';
+import { atDropoff } from '../../utils/tripWatch';
+import {
+  handleTripFix,
+  onTripWatchEvent,
+  startTripWatch,
+  stopTripWatch,
+  syncTripWatch,
+} from '../../tasks/tripWatchTask';
 
 // Trip statuses that mean "this driver currently has a live job"
 const ACTIVE_TRIP_STATUSES = ['accepted', 'arriving', 'started'];
 
-// What the action button advances to, given the current trip status
-export const NEXT_STATUS = {
-  accepted: 'arriving',
-  arriving: 'started',
-  started: 'completed',
-};
+// The driver's steps. "On the way" is set automatically when a trip becomes
+// active, so the button goes: I've arrived -> Start trip -> Complete trip.
+export function tripStep(trip) {
+  if (!trip) return null;
+  if (trip.status === 'started') return 'onTrip';
+  if (trip.status === 'completed') return 'done';
+  return trip.arrivedAt ? 'arrived' : 'toPickup';
+}
 
 export const ACTION_LABEL = {
-  accepted: "I'm on the way",
-  arriving: 'Start trip',
-  started: 'Complete trip',
+  toPickup: "I've arrived",
+  arrived: 'Start trip',
+  onTrip: 'Complete trip',
 };
+
+// Where "Navigate" should take the driver right now.
+export function navTarget(trip) {
+  if (!trip) return null;
+  return trip.status === 'started' ? toLatLng(trip.dropoff) : toLatLng(trip.pickup);
+}
 
 /**
  * Drives the entire driver workspace:
@@ -39,9 +58,17 @@ export default function useDriverFlow(initialOnline = false) {
   const [activeTripId, setActiveTripId] = useState(null);
   const [activeTrip, setActiveTrip] = useState(null);
   const [advancing, setAdvancing] = useState(false);
+  // Latest trip-watch action ('arrive' | 'start' | 'remindStart' | 'nearDropoff')
+  // for the screen to show a banner; 'background' | 'foreground' tracking mode.
+  const [watchEvent, setWatchEvent] = useState(null);
+  const [watchMode, setWatchMode] = useState(null);
 
   const coordsRef = useRef(null);
   const watchRef = useRef(null);
+  const activeTripIdRef = useRef(null);
+  activeTripIdRef.current = activeTripId;
+  // Google Maps is opened once per leg (to pickup, then to drop-off).
+  const navOpenedRef = useRef({});
 
   // Location: acquire + watch + push to backend while online
   useEffect(() => {
@@ -75,6 +102,11 @@ export default function useDriverFlow(initialOnline = false) {
             coordsRef.current = next;
             setCoords(next);
             userApi.updateDriverLocation(next).catch(() => {});
+            // During a live trip the same arrive/start rules run here too, so
+            // the screen reacts at once even without background permission.
+            if (activeTripIdRef.current) {
+              handleTripFix({ ...next, accuracy: loc.coords.accuracy, time: loc.timestamp }).catch(() => {});
+            }
           }
         );
         // Went offline / unmounted while the watcher was starting: cleanup
@@ -214,19 +246,92 @@ export default function useDriverFlow(initialOnline = false) {
     setBidTripIds((prev) => (prev.includes(tripId) ? prev : [...prev, tripId]));
   }, []);
 
+  // The PUT responses aren't populated: merge so rider name / phone stay.
+  const mergeTrip = useCallback((data) => {
+    if (!data) return;
+    setActiveTrip((prev) => ({
+      ...prev,
+      ...data,
+      userId: prev?.userId && typeof prev.userId === 'object' ? prev.userId : data.userId,
+    }));
+  }, []);
+
+  const navigate = useCallback((trip = activeTrip) => {
+    const to = navTarget(trip);
+    if (to) openGoogleMaps({ to, vehicle: trip.vehicleType });
+  }, [activeTrip]);
+
+  // A trip just became live: mark "on the way", start watching location,
+  // and open Google Maps to the pickup.
+  useEffect(() => {
+    if (!activeTrip?._id) return;
+    const id = activeTrip._id;
+    if (activeTrip.status === 'accepted') {
+      tripApi.updateStatus(id, 'arriving').then((r) => mergeTrip(r.data)).catch(() => {});
+    }
+    if (['accepted', 'arriving', 'started'].includes(activeTrip.status)) {
+      startTripWatch(activeTrip).then(setWatchMode).catch(() => setWatchMode('foreground'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTrip?._id]);
+
+  // Open Google Maps once for each leg: to the pickup, then to the drop-off.
+  useEffect(() => {
+    if (!activeTrip?._id) return;
+    const leg = activeTrip.status === 'started' ? 'dropoff'
+      : ['accepted', 'arriving'].includes(activeTrip.status) && !activeTrip.arrivedAt ? 'pickup'
+      : null;
+    if (!leg) return;
+    const key = `${activeTrip._id}:${leg}`;
+    if (navOpenedRef.current[key]) return;
+    navOpenedRef.current[key] = true;
+    navigate(activeTrip);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTrip?._id, activeTrip?.status, !!activeTrip?.arrivedAt]);
+
+  // Keep the watcher's copy of the trip current; stop it when the trip ends.
+  useEffect(() => {
+    if (!activeTrip) return;
+    if (['completed', 'cancelled'].includes(activeTrip.status)) {
+      stopTripWatch();
+    } else {
+      syncTripWatch(activeTrip);
+    }
+  }, [activeTrip]);
+
+  // No live trip when the app opens: stop any watcher left from a crash.
+  useEffect(() => {
+    if (!activeTripId) stopTripWatch();
+  }, [activeTripId]);
+
+  // Actions taken by the watcher (background or foreground) show up at once.
+  useEffect(() => onTripWatchEvent(({ action, trip }) => {
+    if (trip?._id !== activeTripIdRef.current) return;
+    setWatchEvent(action);
+    if (action === 'arrive' || action === 'start') mergeTrip(trip);
+  }), [mergeTrip]);
+
+  // Coming back from Google Maps: refresh the trip right away.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      const id = activeTripIdRef.current;
+      if (state !== 'active' || !id) return;
+      tripApi.getById(id).then((r) => r.data && setActiveTrip(r.data)).catch(() => {});
+    });
+    return () => sub.remove();
+  }, []);
+
   const advanceTrip = useCallback(async () => {
     if (!activeTrip) return;
-    const next = NEXT_STATUS[activeTrip.status];
-    if (!next) return;
+    const step = tripStep(activeTrip);
+    if (!ACTION_LABEL[step]) return;
     setAdvancing(true);
     try {
-      const res = await tripApi.updateStatus(activeTrip._id, next);
-      // The PUT response isn't populated: merge so rider name / phone stay.
-      setActiveTrip((prev) => ({
-        ...prev,
-        ...res.data,
-        userId: prev?.userId && typeof prev.userId === 'object' ? prev.userId : res.data?.userId,
-      }));
+      const res = step === 'toPickup'
+        ? await tripApi.markArrived(activeTrip._id)
+        : await tripApi.updateStatus(activeTrip._id, step === 'arrived' ? 'started' : 'completed');
+      mergeTrip(res.data);
+      setWatchEvent(null);
     } catch (err) {
       setError(err.message || 'Could not update trip.');
       throw err;
@@ -236,9 +341,12 @@ export default function useDriverFlow(initialOnline = false) {
   }, [activeTrip]);
 
   const finishActiveTrip = useCallback(() => {
+    stopTripWatch();
     setActiveTripId(null);
     setActiveTrip(null);
     setBidTripIds([]);
+    setWatchEvent(null);
+    setWatchMode(null);
   }, []);
 
   return {
@@ -256,5 +364,9 @@ export default function useDriverFlow(initialOnline = false) {
     advancing,
     advanceTrip,
     finishActiveTrip,
+    navigate,
+    watchEvent,
+    watchMode,
+    atDropoff: !!activeTrip && activeTrip.status === 'started' && atDropoff(activeTrip, coords),
   };
 }
