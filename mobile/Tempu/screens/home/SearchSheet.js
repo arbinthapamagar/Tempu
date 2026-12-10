@@ -18,6 +18,67 @@ import { useAuth } from '../../context/AuthContext';
 import { userApi } from '../../api/user.api';
 import { colors, radius, spacing, type } from '../../theme';
 import { fonts } from '../../theme/type';
+import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import { KATHMANDU } from './constants';
+
+const toMapPoint = (c) => (c && Number.isFinite(c.lat) && Number.isFinite(c.lng) ? { latitude: c.lat, longitude: c.lng } : null);
+
+// Map strip on the search screen: your pickup plus a numbered pin for each
+// place in the list, so you can see where results are before choosing.
+function SearchMapPreview({ pickupCoords, places, onPickPlace }) {
+  const mapRef = useRef(null);
+  const pickup = toMapPoint(pickupCoords);
+  const pins = places
+    .map((p, i) => ({ place: p, n: i + 1, point: toMapPoint(p.coords) }))
+    .filter((p) => p.point)
+    .slice(0, 8);
+  const key = pins.map((p) => `${p.point.latitude},${p.point.longitude}`).join('|');
+
+  // Frame the pickup and every pinned result whenever the results change.
+  useEffect(() => {
+    const pts = [pickup, ...pins.map((p) => p.point)].filter(Boolean);
+    if (!pts.length) return;
+    const t = setTimeout(() => {
+      if (pts.length === 1) mapRef.current?.animateToRegion({ ...pts[0], latitudeDelta: 0.02, longitudeDelta: 0.02 }, 400);
+      else mapRef.current?.fitToCoordinates(pts, { edgePadding: { top: 40, right: 40, bottom: 40, left: 40 }, animated: true });
+    }, 80);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, pickup?.latitude, pickup?.longitude]);
+
+  return (
+    <View style={styles.mapPreview}>
+      <MapView
+        ref={mapRef}
+        style={StyleSheet.absoluteFill}
+        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+        initialRegion={pickup ? { ...pickup, latitudeDelta: 0.03, longitudeDelta: 0.03 } : KATHMANDU}
+        showsUserLocation={!pickup}
+        showsMyLocationButton={false}
+        toolbarEnabled={false}
+      >
+        {pickup && (
+          <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}>
+            <View style={styles.pickupDot}><View style={styles.pickupDotInner} /></View>
+          </Marker>
+        )}
+        {pins.map((p) => (
+          <Marker
+            key={`${p.n}-${p.point.latitude}`}
+            coordinate={p.point}
+            title={p.place.title}
+            anchor={{ x: 0.5, y: 1 }}
+            onPress={() => onPickPlace(p.place)}
+          >
+            <View style={styles.resultPin}>
+              <Text style={styles.resultPinText}>{p.n}</Text>
+            </View>
+          </Marker>
+        ))}
+      </MapView>
+    </View>
+  );
+}
 
 const SAVED_ICON = { home: 'home', work: 'briefcase' };
 
@@ -30,7 +91,7 @@ async function searchPlaces(query) {
 }
 
 export default function SearchSheet({
-  pickup, setPickup, setPickupCoords,
+  pickup, setPickup, setPickupCoords, pickupCoords,
   destination, setDestination,
   onPick, onBack, onSubmit,
   onPickPickupOnMap, onPickDestOnMap,
@@ -46,16 +107,36 @@ export default function SearchSheet({
 
   const query = activeField === 'pickup' ? pickup : destination;
 
+  // Google results come without coordinates; look up the exact spot of the
+  // top few (once per place) so they get pins on the map too.
+  const coordCache = useRef({});
+  const withCoords = (list) => list.map((p) => (p.coords || !p.placeId ? p : { ...p, coords: coordCache.current[p.placeId] || null }));
+
   useEffect(() => {
     clearTimeout(debounceRef.current);
     if (!query || query.length < 2) { setPlaces([]); setSearching(false); return; }
     setSearching(true);
+    let stale = false;
     debounceRef.current = setTimeout(async () => {
-      try { setPlaces((await searchPlaces(query)) || []); }
-      catch { setPlaces([]); }
-      finally { setSearching(false); }
+      let list = [];
+      try { list = (await searchPlaces(query)) || []; }
+      catch { list = []; }
+      if (stale) return;
+      setPlaces(withCoords(list));
+      setSearching(false);
+
+      const missing = list.filter((p) => !p.coords && p.placeId && !coordCache.current[p.placeId]).slice(0, 5);
+      if (!missing.length) return;
+      await Promise.all(missing.map(async (p) => {
+        try {
+          const res = await userApi.geoPlace(p.placeId);
+          if (res?.data?.coords) coordCache.current[p.placeId] = res.data.coords;
+        } catch {}
+      }));
+      if (!stale) setPlaces(withCoords(list));
     }, 400);
-    return () => clearTimeout(debounceRef.current);
+    return () => { stale = true; clearTimeout(debounceRef.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
   const filteredSaved = useMemo(
@@ -180,6 +261,8 @@ export default function SearchSheet({
           </Pressable>
         </View>
 
+        <SearchMapPreview pickupCoords={pickupCoords} places={places} onPickPlace={pickPlace} />
+
         {/* Results list - fills space between inputs and keyboard */}
         <ScrollView
           style={styles.results}
@@ -215,10 +298,15 @@ export default function SearchSheet({
               <Text style={styles.sectionLabel}>
                 {query ? `Results for "${query}"` : 'Nearby places'}
               </Text>
-              {places.map((r) => (
+              {places.map((r, i) => (
                 <Pressable key={r.id} style={styles.row} onPress={() => pickPlace(r)}>
-                  <View style={styles.rowIcon}>
-                    <Ionicons name="location-outline" size={16} color={colors.textMuted} />
+                  {/* Same number as this place's pin on the map above */}
+                  <View style={[styles.rowIcon, i < 8 && r.coords && styles.rowIconNumbered]}>
+                    {i < 8 && r.coords ? (
+                      <Text style={styles.rowNumber}>{i + 1}</Text>
+                    ) : (
+                      <Ionicons name="location-outline" size={16} color={colors.textMuted} />
+                    )}
                   </View>
                   <View style={styles.rowText}>
                     <Text style={styles.rowTitle} numberOfLines={1}>{r.title}</Text>
@@ -349,6 +437,30 @@ const styles = StyleSheet.create({
   mapBtnText: { fontSize: 13, color: colors.text, fontFamily: fonts.bodySemibold },
 
   results: { flex: 1, paddingHorizontal: 16 },
+  mapPreview: {
+    height: 190,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 4,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pickupDot: {
+    width: 18, height: 18, borderRadius: 9, backgroundColor: '#ffffff',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 3,
+  },
+  pickupDotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#0F5C3A' },
+  resultPin: {
+    minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6,
+    backgroundColor: colors.text, borderWidth: 2, borderColor: '#ffffff',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  resultPinText: { color: '#ffffff', fontFamily: fonts.bodyBold, fontSize: 12 },
+  rowIconNumbered: { backgroundColor: colors.text },
+  rowNumber: { color: '#ffffff', fontFamily: fonts.bodyBold, fontSize: 12 },
 
   loadingRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',

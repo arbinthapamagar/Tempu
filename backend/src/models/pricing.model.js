@@ -82,6 +82,9 @@ const pricingSchema = new mongoose.Schema(
     vatPercent: { type: Number, default: 13 },
     commissionPercent: { type: Number, default: 10 },     // 0-30
     profitMarginPercent: { type: Number, default: 20 },   // 0-50
+    // Floor for the final per-km rate (Rs). The cost-based rate alone came
+    // out at Rs 4-7/km, below what a ride is worth to the driver.
+    minPerKm: { type: Number, default: 15 },
 
     // Weather / event premium
     premium: {
@@ -148,6 +151,7 @@ export function defaultPricing() {
     vatPercent: 13,
     commissionPercent: 10,
     profitMarginPercent: 20,
+    minPerKm: 15,
     premium: { multiplier: 1, label: 'Normal', applyToAllCities: true },
     timeSlots: [
       { name: 'Early Morning', startHour: 5, endHour: 7, multiplier: 0.9 },

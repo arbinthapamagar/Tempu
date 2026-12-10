@@ -19,6 +19,7 @@ import {
   success as hapticSuccess,
 } from './haptics';
 import Button from './ui/Button';
+import MapLayers, { useMapLayer } from './MapLayers';
 import { fonts } from '../theme/type';
 
 const DEFAULT_REGION = {
@@ -38,6 +39,7 @@ const ZOOMED = { latitudeDelta: 0.01, longitudeDelta: 0.01 };
  */
 export default function MapPicker({ visible, title = 'Drop-off', onCancel, onConfirm }) {
   const mapRef = useRef(null);
+  const layer = useMapLayer();
   const [center, setCenter] = useState({
     latitude: DEFAULT_REGION.latitude,
     longitude: DEFAULT_REGION.longitude,
@@ -172,6 +174,8 @@ export default function MapPicker({ visible, title = 'Drop-off', onCancel, onCon
           showsMyLocationButton={false}
           showsCompass={false}
           toolbarEnabled={false}
+          mapType={layer.mapType}
+          showsTraffic={layer.showsTraffic}
           onRegionChange={() => {
             // Lift the pin the moment the user starts dragging (ignore the
             // programmatic recenters, and lift only once per drag).
@@ -214,6 +218,8 @@ export default function MapPicker({ visible, title = 'Drop-off', onCancel, onCon
         <Pressable style={styles.close} onPress={onCancel} hitSlop={6}>
           <Ionicons name="close" size={22} color={colors.text} />
         </Pressable>
+
+        <MapLayers style={styles.layers} />
 
         <Pressable style={styles.recenter} onPress={recenter} hitSlop={6}>
           <Ionicons name="locate" size={20} color={colors.text} />
@@ -300,6 +306,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadow.fab,
   },
+  layers: { top: STATUS_TOP_PAD + 8, right: spacing.lg },
   recenter: {
     position: 'absolute',
     bottom: 220,

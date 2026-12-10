@@ -3,12 +3,13 @@
 // Native internals (codegenNativeCommands) that don't exist on web, so a web
 // bundle can't be built at all without it.
 //
-// It draws a real, pannable map with Leaflet over OpenStreetMap tiles (no API
-// key; CARTO's basemaps now demand one) and implements the slice of the
-// react-native-maps API this app uses: region props and change callbacks,
-// animateToRegion / fitToCoordinates, showsUserLocation, and Marker (default
-// pin or custom children), Polyline, Polygon and Circle overlays. Native builds
-// still use Google Maps through the real package.
+// With EXPO_PUBLIC_GOOGLE_MAPS_WEB_KEY set (mobile/Tempu/.env.local) it draws
+// real Google Maps through the Maps JavaScript API, with plain scroll-to-zoom.
+// Without a key it falls back to a pannable Leaflet map over OpenStreetMap
+// tiles. Both implement the slice of the react-native-maps API this app uses:
+// region props and change callbacks, animateToRegion / fitToCoordinates,
+// showsUserLocation, and Marker (default pin or custom children), Polyline,
+// Polygon and Circle overlays. Native builds use the real package.
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -43,7 +44,7 @@ function regionOf(map) {
   };
 }
 
-const MapView = forwardRef(function MapView(
+const LeafletMapView = forwardRef(function LeafletMapView(
   { style, children, initialRegion, region, onRegionChange, onRegionChangeComplete, onPress, showsUserLocation },
   ref
 ) {
@@ -163,6 +164,336 @@ const MapView = forwardRef(function MapView(
   );
 });
 
+// ---------------------------------------------------------------------------
+// Google Maps (JavaScript API) - used whenever a web key is configured.
+// ---------------------------------------------------------------------------
+
+const GOOGLE_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_WEB_KEY || '';
+
+let googleLoad = null;
+function loadGoogle() {
+  if (typeof window === 'undefined') return Promise.reject(new Error('no window'));
+  if (window.google?.maps?.Map) return Promise.resolve(window.google.maps);
+  if (!googleLoad) {
+    googleLoad = new Promise((resolve, reject) => {
+      const cb = `__tempuGmaps${Date.now()}`;
+      window[cb] = () => {
+        delete window[cb];
+        resolve(window.google.maps);
+      };
+      const s = document.createElement('script');
+      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_KEY)}&loading=async&callback=${cb}`;
+      s.async = true;
+      s.onerror = () => {
+        googleLoad = null;
+        reject(new Error('Google Maps failed to load'));
+      };
+      document.head.appendChild(s);
+    });
+  }
+  return googleLoad;
+}
+
+const toGLatLng = (c) => ({ lat: c.latitude, lng: c.longitude });
+
+function regionOfGoogle(map) {
+  const c = map.getCenter();
+  const b = map.getBounds();
+  if (!c) return null;
+  const ne = b?.getNorthEast();
+  const sw = b?.getSouthWest();
+  return {
+    latitude: c.lat(),
+    longitude: c.lng(),
+    latitudeDelta: ne && sw ? ne.lat() - sw.lat() : 0.02,
+    longitudeDelta: ne && sw ? ne.lng() - sw.lng() : 0.02,
+  };
+}
+
+// Which map engine overlays (Marker, Polyline...) should draw into.
+const EngineContext = createContext('leaflet');
+
+const GoogleMapView = forwardRef(function GoogleMapView(
+  { style, children, initialRegion, region, onRegionChange, onRegionChangeComplete, onPress, showsUserLocation, mapType, showsTraffic },
+  ref
+) {
+  const elRef = useRef(null);
+  const [map, setMap] = useState(null);
+  const cb = useRef({});
+  cb.current = { onRegionChange, onRegionChangeComplete, onPress };
+
+  // react-native-maps mapType -> Google mapTypeId.
+  useEffect(() => {
+    if (!map) return;
+    const id = { satellite: 'satellite', hybrid: 'hybrid', terrain: 'terrain' }[mapType] || 'roadmap';
+    map.setMapTypeId(id);
+  }, [map, mapType]);
+
+  useEffect(() => {
+    if (!map || !showsTraffic) return undefined;
+    const layer = new window.google.maps.TrafficLayer();
+    layer.setMap(map);
+    return () => layer.setMap(null);
+  }, [map, showsTraffic]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let listeners = [];
+    loadGoogle().then((gmaps) => {
+      if (cancelled || !elRef.current) return;
+      const start = region || initialRegion || FALLBACK_CENTER;
+      const m = new gmaps.Map(elRef.current, {
+        center: toGLatLng(start),
+        zoom: zoomForRegion(start),
+        // Plain scroll / drag zooms and pans, like an app - no "Ctrl + scroll".
+        gestureHandling: 'greedy',
+        disableDefaultUI: true,
+        zoomControl: true,
+        clickableIcons: false,
+      });
+      const fire = (name) => {
+        const r = regionOfGoogle(m);
+        if (r) cb.current[name]?.(r);
+      };
+      listeners = [
+        m.addListener('dragstart', () => fire('onRegionChange')),
+        m.addListener('zoom_changed', () => fire('onRegionChange')),
+        m.addListener('idle', () => fire('onRegionChangeComplete')),
+        m.addListener('click', (e) =>
+          cb.current.onPress?.({ nativeEvent: { coordinate: { latitude: e.latLng.lat(), longitude: e.latLng.lng() } } })
+        ),
+      ];
+      setMap(m);
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      listeners.forEach((l) => l.remove());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (map && region) {
+      map.setCenter(toGLatLng(region));
+      map.setZoom(zoomForRegion(region));
+    }
+  }, [map, region?.latitude, region?.longitude, region?.latitudeDelta]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Blue "you are here" dot.
+  useEffect(() => {
+    if (!map || !showsUserLocation || !navigator.geolocation) return undefined;
+    let dot = null;
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        const pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+        if (!dot) {
+          dot = new window.google.maps.Marker({
+            map,
+            position: pos,
+            clickable: false,
+            icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: '#1a73e8', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2 },
+          });
+        } else dot.setPosition(pos);
+      },
+      () => {},
+      { enableHighAccuracy: true }
+    );
+    return () => {
+      navigator.geolocation.clearWatch(id);
+      dot?.setMap(null);
+    };
+  }, [map, showsUserLocation]);
+
+  useImperativeHandle(ref, () => ({
+    animateToRegion: (r) => {
+      if (!map || !r) return;
+      map.panTo(toGLatLng(r));
+      map.setZoom(zoomForRegion(r));
+    },
+    animateCamera: (cam) => {
+      if (map && cam?.center) {
+        map.panTo(toGLatLng(cam.center));
+        if (cam.zoom != null) map.setZoom(cam.zoom);
+      }
+    },
+    setCamera: (cam) => {
+      if (map && cam?.center) {
+        map.setCenter(toGLatLng(cam.center));
+        if (cam.zoom != null) map.setZoom(cam.zoom);
+      }
+    },
+    fitToCoordinates: (coords = [], { edgePadding: p = {} } = {}) => {
+      if (!map || !coords.length) return;
+      if (coords.length === 1) {
+        map.setCenter(toGLatLng(coords[0]));
+        map.setZoom(15);
+        return;
+      }
+      const b = new window.google.maps.LatLngBounds();
+      coords.forEach((c) => b.extend(toGLatLng(c)));
+      map.fitBounds(b, { top: p.top || 0, right: p.right || 0, bottom: p.bottom || 0, left: p.left || 0 });
+    },
+    fitToElements: () => {},
+    fitToSuppliedMarkers: () => {},
+    getCamera: async () => {
+      const c = map?.getCenter();
+      return { center: c ? { latitude: c.lat(), longitude: c.lng() } : null, zoom: map?.getZoom() };
+    },
+    getMapBoundaries: async () => {
+      const b = map?.getBounds();
+      if (!b) return null;
+      const ne = b.getNorthEast();
+      const sw = b.getSouthWest();
+      return {
+        northEast: { latitude: ne.lat(), longitude: ne.lng() },
+        southWest: { latitude: sw.lat(), longitude: sw.lng() },
+      };
+    },
+    coordinateForPoint: async () => null,
+    pointForCoordinate: async () => null,
+    takeSnapshot: async () => null,
+  }), [map]);
+
+  return (
+    <View style={[{ overflow: 'hidden', backgroundColor: '#e8e4dc' }, style]}>
+      <div ref={elRef} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />
+      {map && (
+        <EngineContext.Provider value="google">
+          <MapContext.Provider value={map}>{children}</MapContext.Provider>
+        </EngineContext.Provider>
+      )}
+    </View>
+  );
+});
+
+// Custom marker content (React children) drawn as an HTML overlay.
+function makeHtmlOverlay(el, position, zIndex) {
+  const gmaps = window.google.maps;
+  class HtmlOverlay extends gmaps.OverlayView {
+    constructor() {
+      super();
+      this.pos = position;
+    }
+    onAdd() {
+      el.style.position = 'absolute';
+      if (zIndex) el.style.zIndex = String(zIndex);
+      this.getPanes().overlayMouseTarget.appendChild(el);
+    }
+    draw() {
+      const pt = this.getProjection()?.fromLatLngToDivPixel(new gmaps.LatLng(this.pos.lat, this.pos.lng));
+      if (!pt) return;
+      el.style.left = `${pt.x}px`;
+      el.style.top = `${pt.y}px`;
+    }
+    onRemove() {
+      el.remove();
+    }
+    setPosition(p) {
+      this.pos = p;
+      this.draw();
+    }
+  }
+  return new HtmlOverlay();
+}
+
+function GoogleMarker({ coordinate, children, anchor, pinColor = '#e53935', title, onPress, zIndex }) {
+  const map = useContext(MapContext);
+  const [el] = useState(() => document.createElement('div'));
+  const ref = useRef(null);
+  const custom = children != null && children !== false;
+  const ax = anchor?.x ?? 0.5;
+  const ay = anchor?.y ?? (custom ? 0.5 : 1);
+
+  useEffect(() => {
+    if (!map || !coordinate) return undefined;
+    const gmaps = window.google.maps;
+    let obj;
+    if (custom) {
+      el.style.transform = `translate(${-ax * 100}%, ${-ay * 100}%)`;
+      el.style.width = 'max-content';
+      obj = makeHtmlOverlay(el, toGLatLng(coordinate), zIndex);
+      obj.setMap(map);
+    } else {
+      obj = new gmaps.Marker({
+        map,
+        position: toGLatLng(coordinate),
+        title,
+        zIndex,
+        icon: {
+          url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(pinHtml(pinColor))}`,
+          scaledSize: new gmaps.Size(28, 40),
+          anchor: new gmaps.Point(28 * ax, 40 * ay),
+        },
+      });
+    }
+    ref.current = obj;
+    return () => {
+      obj.setMap(null);
+      ref.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, custom, pinColor, ax, ay, !!coordinate]);
+
+  useEffect(() => {
+    if (ref.current && coordinate) ref.current.setPosition(toGLatLng(coordinate));
+  }, [coordinate?.latitude, coordinate?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!onPress) return undefined;
+    const h = () => onPress({ nativeEvent: { coordinate } });
+    if (custom) {
+      el.addEventListener('click', h);
+      return () => el.removeEventListener('click', h);
+    }
+    const l = ref.current?.addListener?.('click', h);
+    return () => l?.remove();
+  });
+
+  return custom ? createPortal(children, el) : null;
+}
+
+function useGoogleShape(make, update, deps) {
+  const map = useContext(MapContext);
+  const shape = useRef(null);
+  useEffect(() => {
+    if (!map) return undefined;
+    shape.current = make(window.google.maps);
+    shape.current.setMap(map);
+    return () => {
+      shape.current?.setMap(null);
+      shape.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]);
+  useEffect(() => {
+    if (shape.current) update(shape.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
+
+function GooglePolyline({ coordinates = [], strokeColor = '#000', strokeWidth = 2 }) {
+  const opts = () => ({ path: coordinates.map(toGLatLng), strokeColor, strokeWeight: strokeWidth, strokeOpacity: 1 });
+  useGoogleShape((g) => new g.Polyline(opts()), (l) => l.setOptions(opts()), [coordinates, strokeColor, strokeWidth]);
+  return null;
+}
+
+function GooglePolygon({ coordinates = [], strokeColor = '#000', strokeWidth = 1, fillColor = 'rgba(0,0,0,0.2)' }) {
+  const opts = () => ({ paths: coordinates.map(toGLatLng), strokeColor, strokeWeight: strokeWidth, fillColor, fillOpacity: 1 });
+  useGoogleShape((g) => new g.Polygon(opts()), (l) => l.setOptions(opts()), [coordinates, strokeColor, strokeWidth, fillColor]);
+  return null;
+}
+
+function GoogleCircle({ center, radius = 0, strokeColor = '#000', strokeWidth = 1, fillColor = 'rgba(0,0,0,0.2)' }) {
+  const opts = () => ({ center: toGLatLng(center), radius, strokeColor, strokeWeight: strokeWidth, fillColor, fillOpacity: 1 });
+  useGoogleShape((g) => new g.Circle(opts()), (l) => l.setOptions(opts()), [center?.latitude, center?.longitude, radius, strokeColor, strokeWidth, fillColor]);
+  return null;
+}
+
+// Google Maps when a web key is set, otherwise the Leaflet / OpenStreetMap map.
+const MapView = forwardRef(function MapView(props, ref) {
+  return GOOGLE_KEY ? <GoogleMapView ref={ref} {...props} /> : <LeafletMapView ref={ref} {...props} />;
+});
+
 // Default teardrop pin, drawn in pinColor like the native one.
 function pinHtml(color) {
   return `<svg width="28" height="40" viewBox="0 0 28 40" style="display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))">
@@ -170,7 +501,11 @@ function pinHtml(color) {
     <circle cx="14" cy="14" r="5" fill="#fff"/></svg>`;
 }
 
-export function Marker({ coordinate, children, anchor, pinColor = '#e53935', title, onPress, zIndex }) {
+export function Marker(props) {
+  return useContext(EngineContext) === 'google' ? <GoogleMarker {...props} /> : <LeafletMarker {...props} />;
+}
+
+function LeafletMarker({ coordinate, children, anchor, pinColor = '#e53935', title, onPress, zIndex }) {
   const map = useContext(MapContext);
   const [el] = useState(() => document.createElement('div'));
   const markerRef = useRef(null);
@@ -228,7 +563,11 @@ function useLayer(make, update, deps) {
   }, deps);
 }
 
-export function Polyline({ coordinates = [], strokeColor = '#000', strokeWidth = 2 }) {
+export function Polyline(props) {
+  return useContext(EngineContext) === 'google' ? <GooglePolyline {...props} /> : <LeafletPolyline {...props} />;
+}
+
+function LeafletPolyline({ coordinates = [], strokeColor = '#000', strokeWidth = 2 }) {
   useLayer(
     () => L.polyline(coordinates.map(toLatLng), { color: strokeColor, weight: strokeWidth }),
     (l) => {
@@ -240,7 +579,11 @@ export function Polyline({ coordinates = [], strokeColor = '#000', strokeWidth =
   return null;
 }
 
-export function Polygon({ coordinates = [], strokeColor = '#000', strokeWidth = 1, fillColor = 'rgba(0,0,0,0.2)' }) {
+export function Polygon(props) {
+  return useContext(EngineContext) === 'google' ? <GooglePolygon {...props} /> : <LeafletPolygon {...props} />;
+}
+
+function LeafletPolygon({ coordinates = [], strokeColor = '#000', strokeWidth = 1, fillColor = 'rgba(0,0,0,0.2)' }) {
   useLayer(
     () => L.polygon(coordinates.map(toLatLng), { color: strokeColor, weight: strokeWidth, fillColor, fillOpacity: 1 }),
     (l) => {
@@ -252,7 +595,11 @@ export function Polygon({ coordinates = [], strokeColor = '#000', strokeWidth = 
   return null;
 }
 
-export function Circle({ center, radius = 0, strokeColor = '#000', strokeWidth = 1, fillColor = 'rgba(0,0,0,0.2)' }) {
+export function Circle(props) {
+  return useContext(EngineContext) === 'google' ? <GoogleCircle {...props} /> : <LeafletCircle {...props} />;
+}
+
+function LeafletCircle({ center, radius = 0, strokeColor = '#000', strokeWidth = 1, fillColor = 'rgba(0,0,0,0.2)' }) {
   useLayer(
     () => L.circle(toLatLng(center), { radius, color: strokeColor, weight: strokeWidth, fillColor, fillOpacity: 1 }),
     (l) => {

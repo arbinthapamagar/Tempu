@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { userApi } from '../../api/user.api';
+import MapLayers, { useMapLayer } from '../../components/MapLayers';
 import { colors, radius, shadow } from '../../theme';
 import { KATHMANDU } from './constants';
 import { fonts } from '../../theme/type';
@@ -11,7 +12,14 @@ import { fonts } from '../../theme/type';
 const ZOOMED = { latitudeDelta: 0.01, longitudeDelta: 0.01 };
 // Leaves room for the bottom sheet + the floating search pill so the route
 // isn't hidden behind them.
-const EDGE_PADDING = { top: 90, right: 60, bottom: 280, left: 60 };
+// The ride sheet covers up to ~70% of the screen, so keep the route in the
+// strip above it (a fixed 280 px left it hidden behind the sheet).
+const edgePadding = () => ({
+  top: 80,
+  right: 50,
+  bottom: Math.round(Dimensions.get('window').height * 0.7) + 20,
+  left: 50,
+});
 
 // App coords are {lat,lng}; react-native-maps wants {latitude,longitude}.
 const toLatLng = (c) => (c ? { latitude: c.lat, longitude: c.lng } : null);
@@ -23,6 +31,7 @@ const toLatLng = (c) => (c ? { latitude: c.lat, longitude: c.lng } : null);
  */
 export default function Map({ step, pickupCoords, destCoords, driverCoords }) {
   const mapRef = useRef(null);
+  const layer = useMapLayer();
   const [coords, setCoords] = useState(null); // live user location
   const [route, setRoute] = useState([]);
   const [routeMeta, setRouteMeta] = useState(null); // { distanceText, durationText }
@@ -83,7 +92,7 @@ export default function Map({ step, pickupCoords, destCoords, driverCoords }) {
         });
         // Frame the whole route (fall back to the two endpoints if empty).
         const pts = line.length ? line : [toLatLng(pickupCoords), toLatLng(destCoords)];
-        setTimeout(() => mapRef.current?.fitToCoordinates(pts, { edgePadding: EDGE_PADDING, animated: true }), 60);
+        setTimeout(() => mapRef.current?.fitToCoordinates(pts, { edgePadding: edgePadding(), animated: true }), 60);
       } catch {
         if (cancelled) return;
         setRoute([]);
@@ -91,7 +100,7 @@ export default function Map({ step, pickupCoords, destCoords, driverCoords }) {
         // No route line, but still frame pickup + dropoff.
         const pts = [toLatLng(pickupCoords), toLatLng(destCoords)].filter(Boolean);
         if (pts.length === 2) {
-          setTimeout(() => mapRef.current?.fitToCoordinates(pts, { edgePadding: EDGE_PADDING, animated: true }), 60);
+          setTimeout(() => mapRef.current?.fitToCoordinates(pts, { edgePadding: edgePadding(), animated: true }), 60);
         }
       }
     })();
@@ -114,6 +123,8 @@ export default function Map({ step, pickupCoords, destCoords, driverCoords }) {
         showsMyLocationButton={false}
         showsCompass={false}
         toolbarEnabled={false}
+        mapType={layer.mapType}
+        showsTraffic={layer.showsTraffic}
       >
         {route.length > 1 && (
           <Polyline coordinates={route} strokeColor={colors.primary} strokeWidth={4} />
@@ -152,9 +163,15 @@ export default function Map({ step, pickupCoords, destCoords, driverCoords }) {
         </View>
       )}
 
-      <Pressable style={styles.recenter} onPress={recenter} hitSlop={6}>
-        <Ionicons name="locate" size={18} color={colors.text} />
-      </Pressable>
+      <MapLayers style={styles.layers} />
+
+      {/* On web the map is a Google Maps iframe with its own controls in this
+          corner; a camera button can't move it, so only native shows one. */}
+      {Platform.OS !== 'web' && (
+        <Pressable style={styles.recenter} onPress={recenter} hitSlop={6}>
+          <Ionicons name="locate" size={18} color={colors.text} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -194,6 +211,7 @@ const styles = StyleSheet.create({
   tripPillText: { fontSize: 14, fontFamily: fonts.bodyBold, color: colors.text },
   tripPillMuted: { fontSize: 14, fontFamily: fonts.bodySemibold, color: colors.textMuted },
   tripDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: colors.textMuted },
+  layers: { top: 14, right: 12 },
   recenter: {
     position: 'absolute',
     bottom: 10,

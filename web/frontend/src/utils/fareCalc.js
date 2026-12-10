@@ -56,6 +56,9 @@ export function lookupDistance(city, from, to) {
 // as 1 km so very short trips stay worth the driver's time.
 export const MIN_BILLABLE_KM = 1
 
+// Keep in sync with backend/src/utils/fareCalc.js DEFAULT_MIN_PER_KM.
+export const DEFAULT_MIN_PER_KM = 15
+
 export function computeFare({ config, city, vehicleKey, pickup, drop, distance, slot }) {
   const v = config?.vehicles?.[vehicleKey] || {}
   const efficiency = Number(v.efficiency) || 1
@@ -93,7 +96,12 @@ export function computeFare({ config, city, vehicleKey, pickup, drop, distance, 
   const ld = config.longDistanceDiscount || {}
   const discountApplies = ld.enabled && dist > (Number(ld.thresholdKm) || 0)
   const discountPct = discountApplies ? (Number(ld.percent) || 0) : 0
-  const finalPerKm = withTimeSlot * (1 - discountPct / 100)
+  const afterDiscount = withTimeSlot * (1 - discountPct / 100)
+  const minPerKm = Number.isFinite(Number(config.minPerKm)) && config.minPerKm !== '' && config.minPerKm != null
+    ? Number(config.minPerKm) : DEFAULT_MIN_PER_KM
+  // Never below the fair minimum per km (same rule as the server).
+  const minApplied = afterDiscount < minPerKm
+  const finalPerKm = Math.max(afterDiscount, minPerKm)
 
   const baseFare = vehicleBaseFare(config, city, vehicleKey)
   const distanceCost = finalPerKm * dist
@@ -116,7 +124,10 @@ export function computeFare({ config, city, vehicleKey, pickup, drop, distance, 
     { label: `Time slot${slot ? ` · ${slot.name}` : ''}`, factor: slotMult, amount: withTimeSlot },
   ]
   if (discountApplies) {
-    rows.push({ label: `Long-distance discount (${discountPct}%)`, factor: 1 - discountPct / 100, amount: finalPerKm, discount: true })
+    rows.push({ label: `Long-distance discount (${discountPct}%)`, factor: 1 - discountPct / 100, amount: afterDiscount, discount: true })
+  }
+  if (minApplied) {
+    rows.push({ label: `Raised to minimum (Rs ${num(minPerKm)}/km)`, amount: finalPerKm })
   }
   rows.push({ label: 'Final cost / km', amount: finalPerKm, strong: true })
 
