@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -22,7 +22,9 @@ import { colors, radius, shadow, spacing, STATUS_TOP_PAD, type } from '../../the
 import { sendShortcut } from '../../utils/sendShortcut';
 import { Button } from '../../components/ui';
 import { ACTION_LABEL } from './useDriverFlow';
+import { userApi } from '../../api/user.api';
 import { fonts } from '../../theme/type';
+import TripRating from '../../components/TripRating';
 
 function money(n) {
   return `Rs ${Number(n || 0).toLocaleString()}`;
@@ -150,7 +152,11 @@ function ActiveTrip({ trip, advancing, onAdvance, onFinish }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.riderName}>{trip.userId?.name || 'Rider'}</Text>
-          <Text style={styles.fare}>{money(trip.finalPrice || trip.offeredPrice)} · {trip.paymentMethod}</Text>
+          <Text style={styles.fare}>{money(trip.finalPrice || trip.offeredPrice)}</Text>
+          {/* A wallet trip is charged in-app: the driver must not also take cash. */}
+          <Text style={[styles.payNote, trip.paymentMethod === 'wallet' && styles.payNoteWallet]}>
+            {trip.paymentMethod === 'wallet' ? 'Paid in app. Don\'t collect cash.' : 'Collect cash from the rider'}
+          </Text>
         </View>
         {phone ? (
           <Pressable style={styles.callBtn} onPress={call} hitSlop={8}>
@@ -178,7 +184,14 @@ function ActiveTrip({ trip, advancing, onAdvance, onFinish }) {
           <Ionicons name="checkmark-circle" size={48} color={colors.primary} />
           <Text style={styles.doneTitle}>You earned {money(trip.finalPrice || trip.offeredPrice)}</Text>
           <Text style={styles.doneSub}>Platform fee is deducted automatically.</Text>
-          <Button label="Done" onPress={onFinish} style={{ marginTop: spacing.lg }} />
+          <View style={{ alignSelf: 'stretch' }}>
+            <TripRating
+              title="Rate the rider"
+              name={trip.userId?.name}
+              submit={(rating, comment) => userApi.driverCreateReview({ tripId: trip._id, rating, comment })}
+              onDone={onFinish}
+            />
+          </View>
         </View>
       ) : (
         <Button
@@ -261,6 +274,14 @@ const OFFLINE_IMAGES = {
   comfort: require('../../assets/ev-car.png'),
 };
 const DEFAULT_OFFLINE_IMAGE = require('../../assets/ev-tuktuk.png');
+
+const VEHICLE_ICON = {
+  bike: 'motorbike',
+  scooter: 'moped-electric',
+  tuktuk: 'rickshaw',
+  tuktuk_delivery: 'truck-delivery-outline',
+  comfort: 'car-side',
+};
 
 const VEHICLE_LABELS = {
   bike: 'Bike',
@@ -346,7 +367,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver }) {
           <Text style={styles.hi}>Hi, {user?.name?.split(' ')[0] || 'Driver'}</Text>
           {vehicleType && (
             <View style={styles.vehiclePill}>
-              <Ionicons name="car-sport" size={13} color={colors.primary} />
+              <MaterialCommunityIcons name={VEHICLE_ICON[vehicleType] || 'rickshaw'} size={14} color={colors.primary} />
               <Text style={styles.vehicleText}>{VEHICLE_LABELS[vehicleType] || vehicleType}</Text>
             </View>
           )}
@@ -436,7 +457,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
@@ -444,8 +465,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
   },
-  headerCenter: { alignItems: 'center', gap: 4 },
-  hi: { ...type.bodyBold, color: colors.text, textAlign: 'center' },
+  // Greeting left, Online switch right — centring it left a dead gap on the left.
+  headerCenter: { alignItems: 'flex-start', gap: 4 },
+  hi: { ...type.bodyBold, color: colors.text },
   vehiclePill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: colors.primarySoft, borderRadius: 6,
@@ -575,7 +597,9 @@ const styles = StyleSheet.create({
   },
   riderInitial: { ...type.h3, color: colors.primaryDark },
   riderName: { ...type.bodyBold, color: colors.text },
-  fare: { ...type.caption, color: colors.textMuted, textTransform: 'capitalize' },
+  fare: { ...type.caption, color: colors.textMuted },
+  payNote: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text, marginTop: 2 },
+  payNoteWallet: { color: colors.success },
   callBtn: {
     width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primary,
     alignItems: 'center', justifyContent: 'center',

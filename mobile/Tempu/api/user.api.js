@@ -28,8 +28,9 @@ export const userApi = {
   getPaymentMethods: () => api.get('/users/payment-methods'),
   initiateWalletTopup: ({ amount, method }) => api.post('/users/wallet/topup/initiate', { amount, method }),
   getWalletTopup: (id) => api.get(`/users/wallet/topup/${id}`),
+  // Wallet movements only (top-ups, wallet-paid rides, refunds) - not cash rides.
   getTransactions: (page = 1, limit = 20) =>
-    api.get(`/users/transactions?page=${page}&limit=${limit}`),
+    api.get(`/users/transactions?page=${page}&limit=${limit}&scope=wallet`),
 
   // Notifications
   getNotifications: (page = 1) =>
@@ -44,6 +45,7 @@ export const userApi = {
   getTripHistory: (page = 1, { limit = 20, status } = {}) =>
     api.get(`/users/trips?page=${page}&limit=${limit}${status ? `&status=${encodeURIComponent(status)}` : ''}`),
   getTripById: (id) => api.get(`/users/trips/${id}`),
+  shareTrip: (id) => api.post(`/users/trips/${id}/share`),
   // The rider's trip still in play (pending/accepted/arriving/started) or null.
   getActiveTrip: () => api.get('/users/trips/active'),
 

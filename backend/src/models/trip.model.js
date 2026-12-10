@@ -142,6 +142,15 @@ const tripSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+
+        // Random token for the rider's public "share my trip" link. No default:
+        // absent until the rider shares. The page stops showing details once
+        // the trip is no longer active.
+        shareToken: {
+            type: String,
+            index: { sparse: true },
+            select: false,
+        },
     },
     { timestamps: true }
 );

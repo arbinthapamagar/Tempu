@@ -10,12 +10,16 @@ const getWallet = asyncHandler(async (req, res) => {
 });
 
 const getTransactions = asyncHandler(async (req, res) => {
-    const { page = 1, limit = 20, type } = req.query;
-    const limitNum = Math.min(parseInt(limit) || 20, 100);
-    const skip = (parseInt(page) - 1) * limitNum;
+    const { limit = 20, type, scope } = req.query;
+    const pageNum = Math.max(1, parseInt(req.query.page) || 1);
+    const limitNum = Math.min(Math.max(1, parseInt(limit) || 20), 100);
+    const skip = (pageNum - 1) * limitNum;
 
     const filter = { userId: req.user._id };
     if (type) filter.type = type;
+    // scope=wallet: only rows that moved wallet money. A cash trip is
+    // recorded as a trip_payment too, but never touched the wallet.
+    if (scope === 'wallet') filter.$or = [{ type: { $ne: 'trip_payment' } }, { method: 'wallet' }];
 
     const [transactions, total] = await Promise.all([
         Transaction.find(filter)
@@ -29,7 +33,7 @@ const getTransactions = asyncHandler(async (req, res) => {
     return res.status(200).json(
         new apiResponse(200, {
             transactions,
-            pagination: { total, page: parseInt(page), limit: limitNum, pages: Math.ceil(total / limitNum) },
+            pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) },
         }, 'Transactions fetched')
     );
 });

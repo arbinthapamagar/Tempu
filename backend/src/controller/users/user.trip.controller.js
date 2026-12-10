@@ -30,8 +30,11 @@ const getFareQuote = asyncHandler(async (req, res) => {
 });
 
 const getTripHistory = asyncHandler(async (req, res) => {
-    const { page = 1, limit = 20, status } = req.query;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const { status } = req.query;
+    // Clamp: "?limit=abc" used to 500 (NaN skip) and a huge limit dumped everything.
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit) || 20));
+    const skip = (page - 1) * limit;
 
     const filter = { userId: req.user._id };
     // status may be a single value or a comma list (e.g. "cancelled,expired").
@@ -44,7 +47,7 @@ const getTripHistory = asyncHandler(async (req, res) => {
         Trip.find(filter)
             .sort({ createdAt: -1 })
             .skip(skip)
-            .limit(parseInt(limit))
+            .limit(limit)
             .populate({
                 path: 'driverId',
                 select: 'vehicleType vehiclePlate vehicleModel vehicleColor rating userId',
@@ -64,7 +67,7 @@ const getTripHistory = asyncHandler(async (req, res) => {
         new apiResponse(200, {
             trips,
             counts,
-            pagination: { total, page: parseInt(page), limit: parseInt(limit), pages: Math.ceil(total / limit) },
+            pagination: { total, page, limit, pages: Math.ceil(total / limit) },
         }, 'Trip history fetched')
     );
 });

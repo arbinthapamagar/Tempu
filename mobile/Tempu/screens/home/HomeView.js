@@ -86,11 +86,6 @@ export default function HomeView({ onTapSearch, onPickSaved, onSubscribe, onAddP
           <Pressable style={styles.searchPill} onPress={onTapSearch}>
             <Ionicons name="search" size={22} color={colors.primary} />
             <Text style={styles.searchPillText}>Where to?</Text>
-            <View style={styles.nowChip}>
-              <Ionicons name="time-outline" size={16} color={colors.primary} />
-              <Text style={styles.nowChipText}>Now</Text>
-              <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
-            </View>
           </Pressable>
         </View>
 
@@ -253,7 +248,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 12,
     paddingLeft: 20,
-    paddingRight: 8,
+    paddingRight: 20,
     borderWidth: 1,
     borderColor: colors.border,
     shadowColor: '#000',
@@ -267,21 +262,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyBold,
     fontSize: 18,
     color: colors.text,
-  },
-  nowChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: colors.primarySoft,
-  },
-  nowChipText: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 14,
-    color: colors.text,
-    marginRight: 2,
   },
 
   sectionHead: {

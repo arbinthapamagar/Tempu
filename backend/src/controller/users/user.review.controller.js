@@ -11,22 +11,29 @@ const createReview = asyncHandler(async (req, res) => {
     if (!tripId || !rating) throw new apiError(400, 'Trip ID and rating are required');
     if (rating < 1 || rating > 5) throw new apiError(400, 'Rating must be between 1 and 5');
 
-    const trip = await Trip.findOne({ _id: tripId, userId: req.user._id, status: 'completed' });
-    if (!trip) throw new apiError(404, 'Completed trip not found');
-    if (trip.isRatedByRider) throw new apiError(400, 'Trip already rated');
-    if (!trip.driverId) throw new apiError(400, 'No driver assigned to this trip');
+    const score = parseInt(rating);
+    if (!Number.isInteger(score) || score < 1 || score > 5) throw new apiError(400, 'Rating must be between 1 and 5');
+
+    const existing = await Trip.findOne({ _id: tripId, userId: req.user._id, status: 'completed' }).select('isRatedByRider driverId');
+    if (!existing) throw new apiError(404, 'Completed trip not found');
+    if (!existing.driverId) throw new apiError(400, 'No driver assigned to this trip');
+    // Claim the rating atomically: a double tap used to pass the
+    // isRatedByRider check twice and count the score twice.
+    const trip = await Trip.findOneAndUpdate(
+        { _id: tripId, userId: req.user._id, status: 'completed', isRatedByRider: { $ne: true } },
+        { $set: { isRatedByRider: true } },
+        { new: true },
+    );
+    if (!trip) throw new apiError(400, 'Trip already rated');
 
     const review = await Review.create({
         tripId,
         fromUser: req.user._id,
         toDriver: trip.driverId,
-        rating: parseInt(rating),
+        rating: score,
         comment: comment || null,
         reviewType: 'rider_to_driver',
     });
-
-    trip.isRatedByRider = true;
-    await trip.save();
 
     // Atomic running average update - prevents race condition
     await Driver.findByIdAndUpdate(
@@ -39,7 +46,7 @@ const createReview = asyncHandler(async (req, res) => {
                         $round: [
                             {
                                 $divide: [
-                                    { $add: [{ $multiply: ['$rating', '$totalRatings'] }, parseInt(rating)] },
+                                    { $add: [{ $multiply: ['$rating', '$totalRatings'] }, score] },
                                     { $add: ['$totalRatings', 1] },
                                 ],
                             },
@@ -48,7 +55,10 @@ const createReview = asyncHandler(async (req, res) => {
                     },
                 },
             },
-        ]
+        ],
+        // Mongoose 9 rejects array (pipeline) updates without this flag, so
+        // ratings never reached the averages.
+        { updatePipeline: true }
     );
 
     return res.status(201).json(new apiResponse(201, review, 'Review submitted'));
@@ -74,21 +84,26 @@ const driverCreateReview = asyncHandler(async (req, res) => {
     const driver = await Driver.findOne({ userId: req.user._id });
     if (!driver) throw new apiError(404, 'Driver profile not found');
 
-    const trip = await Trip.findOne({ _id: tripId, driverId: driver._id, status: 'completed' });
-    if (!trip) throw new apiError(404, 'Completed trip not found');
-    if (trip.isRatedByDriver) throw new apiError(400, 'Trip already rated');
+    const score = parseInt(rating);
+    if (!Number.isInteger(score) || score < 1 || score > 5) throw new apiError(400, 'Rating must be between 1 and 5');
+
+    const existing = await Trip.exists({ _id: tripId, driverId: driver._id, status: 'completed' });
+    if (!existing) throw new apiError(404, 'Completed trip not found');
+    const trip = await Trip.findOneAndUpdate(
+        { _id: tripId, driverId: driver._id, status: 'completed', isRatedByDriver: { $ne: true } },
+        { $set: { isRatedByDriver: true } },
+        { new: true },
+    );
+    if (!trip) throw new apiError(400, 'Trip already rated');
 
     const review = await Review.create({
         tripId,
         fromUser: req.user._id,
         toUser: trip.userId,
-        rating: parseInt(rating),
+        rating: score,
         comment: comment || null,
         reviewType: 'driver_to_rider',
     });
-
-    trip.isRatedByDriver = true;
-    await trip.save();
 
     // Update rider's rating atomically
     await User.findByIdAndUpdate(
@@ -101,7 +116,7 @@ const driverCreateReview = asyncHandler(async (req, res) => {
                         $round: [
                             {
                                 $divide: [
-                                    { $add: [{ $multiply: ['$rating.average', '$rating.total'] }, parseInt(rating)] },
+                                    { $add: [{ $multiply: ['$rating.average', '$rating.total'] }, score] },
                                     { $add: ['$rating.total', 1] },
                                 ],
                             },
@@ -110,7 +125,10 @@ const driverCreateReview = asyncHandler(async (req, res) => {
                     },
                 },
             },
-        ]
+        ],
+        // Mongoose 9 rejects array (pipeline) updates without this flag, so
+        // ratings never reached the averages.
+        { updatePipeline: true }
     );
 
     return res.status(201).json(new apiResponse(201, review, 'Review submitted'));
