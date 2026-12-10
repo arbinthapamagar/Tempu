@@ -13,6 +13,7 @@ import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { supportsTransactions } from '../utils/transactions.js';
+import { canTransition, startSource, arrivalChange } from '../utils/tripFlow.js';
 
 const MIN_TRIP_METRES = 300;
 
@@ -156,7 +157,7 @@ const cancelTrip = asyncHandler(async (req, res) => {
 });
 
 const updateTripStatusByDriver = asyncHandler(async (req, res) => {
-    const { status } = req.body;
+    const { status, source } = req.body;
     if (!status) throw new apiError(400, 'Status is required');
 
     const driver = req.driver;
@@ -168,13 +169,7 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
         return res.status(200).json(new apiResponse(200, trip, 'Trip status already set'));
     }
 
-    const validTransitions = {
-        accepted: ['arriving'],
-        arriving: ['started'],
-        started: ['completed'],
-    };
-
-    if (!validTransitions[trip.status]?.includes(status)) {
+    if (!canTransition(trip.status, status)) {
         throw new apiError(400, `Cannot transition from "${trip.status}" to "${status}"`);
     }
 
@@ -192,6 +187,7 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
 
     if (status === 'started') {
         trip.startedAt = new Date();
+        trip.startedBy = startSource(source);
         await Notification.create({
             userId: trip.userId,
             title: 'Trip Started',
@@ -315,6 +311,41 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, trip, 'Trip status updated'));
 });
 
+// Driver reached the pickup. Called by the "I've arrived" button and by the
+// driver app's location watch, so it must be safe to call more than once.
+const markTripArrived = asyncHandler(async (req, res) => {
+    const trip = await Trip.findOne({ _id: req.params.id, driverId: req.driver._id });
+    if (!trip) throw new apiError(404, 'Trip not found');
+
+    const change = arrivalChange(trip);
+    if (!change.ok) throw new apiError(400, `Cannot mark arrived while trip is "${trip.status}"`);
+    if (change.already) {
+        return res.status(200).json(new apiResponse(200, trip, 'Already marked arrived'));
+    }
+
+    // Claim it atomically so a button tap and the location watch arriving at
+    // the same moment send the rider one notification, not two.
+    const claimed = await Trip.findOneAndUpdate(
+        { _id: trip._id, status: { $in: ['accepted', 'arriving'] }, arrivedAt: null },
+        { $set: { arrivedAt: new Date(), status: 'arriving' } },
+        { new: true }
+    );
+    if (!claimed) {
+        const current = await Trip.findById(trip._id);
+        return res.status(200).json(new apiResponse(200, current, 'Already marked arrived'));
+    }
+
+    await Notification.create({
+        userId: claimed.userId,
+        title: 'Driver Arrived',
+        body: 'Your driver has arrived at the pickup point',
+        type: 'driver_arrived',
+        refId: claimed._id,
+    });
+
+    return res.status(200).json(new apiResponse(200, claimed, 'Driver arrived'));
+});
+
 const getNearbyDrivers = asyncHandler(async (req, res) => {
     const { longitude, latitude, vehicleType, maxDistance = 5000 } = req.query;
     if (!longitude || !latitude) throw new apiError(400, 'Longitude and latitude are required');
@@ -345,4 +376,4 @@ const getNearbyDrivers = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, drivers, 'Nearby drivers fetched'));
 });
 
-export { createTrip, getTripById, cancelTrip, updateTripStatusByDriver, getNearbyDrivers };
+export { createTrip, getTripById, cancelTrip, updateTripStatusByDriver, markTripArrived, getNearbyDrivers };

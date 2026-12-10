@@ -125,9 +125,22 @@ const tripSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+        // Set once when the driver reaches the pickup (tapped "I've arrived"
+        // or detected by the driver app's location watch).
+        arrivedAt: {
+            type: Date,
+            default: null,
+        },
         startedAt: {
             type: Date,
             default: null,
+        },
+        // 'auto' when the driver app started the trip because the driver
+        // left the pickup toward the drop-off without tapping "Start trip".
+        startedBy: {
+            type: String,
+            enum: ['driver', 'auto'],
+            default: 'driver',
         },
         completedAt: {
             type: Date,

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { verifyUserJwt } from '../middlewares/auth.middleware.js';
 import { verifyDriverProfile } from '../middlewares/driver.middleware.js';
-import { createTrip, getTripById, cancelTrip, updateTripStatusByDriver, getNearbyDrivers } from '../controller/trip.controller.js';
+import { createTrip, getTripById, cancelTrip, updateTripStatusByDriver, markTripArrived, getNearbyDrivers } from '../controller/trip.controller.js';
 
 const tripRouter = Router();
 tripRouter.use(verifyUserJwt);
@@ -11,5 +11,6 @@ tripRouter.post('/', createTrip);
 tripRouter.get('/:id', getTripById);
 tripRouter.put('/:id/cancel', cancelTrip);
 tripRouter.put('/:id/status', verifyDriverProfile, updateTripStatusByDriver);
+tripRouter.put('/:id/arrived', verifyDriverProfile, markTripArrived);
 
 export { tripRouter };
