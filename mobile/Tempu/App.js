@@ -334,6 +334,8 @@ function AppShell() {
             active={tab}
             onChange={(t) => { if (t === 'subscribe') setSubInitialTab('active'); setTab(t); }}
             isDriver={approvedDriver}
+            onSwitchToDriver={() => setMode('driver')}
+            switchLocked={homeStep === 'active'}
           />
         </View>
       )}
