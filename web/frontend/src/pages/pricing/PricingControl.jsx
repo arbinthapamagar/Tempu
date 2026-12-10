@@ -33,6 +33,7 @@ function Dashboard({ initial }) {
     vatPercent: c.vatPercent,
     commissionPercent: c.commissionPercent,
     profitMarginPercent: c.profitMarginPercent,
+    minPerKm: c.minPerKm,
     premium: c.premium,
     timeSlots: c.timeSlots,
     longDistanceDiscount: c.longDistanceDiscount,

@@ -33,6 +33,8 @@ export function AdminControls({ config, setConfig, activeSlotIndex, setActiveSlo
             onChange={(v) => patch({ commissionPercent: v })} suffix="%" />
           <Slider label="Driver profit margin" value={config.profitMarginPercent} min={0} max={50} step={1}
             onChange={(v) => patch({ profitMarginPercent: v })} suffix="%" />
+          <Slider label="Minimum price per km" value={config.minPerKm ?? 15} min={0} max={60} step={1}
+            onChange={(v) => patch({ minPerKm: v })} suffix=" Rs/km" hint="Fares never go below this per km. Default 15" />
         </div>
       </Card>
 
