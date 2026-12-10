@@ -13,6 +13,10 @@ import { uploadOnCloudinary } from '../../utils/cloudinary.js';
 import { sendEmail } from '../../config/sendEmail.js';
 import { currentDispatchRadius, maxDispatchRadius, compatibleTypes } from '../../config/dispatch.js';
 import { welcomeDriverTemplate } from '../../utils/welcomeEmailTemplate.js';
+import { driverCancelStanding } from '../../utils/standingService.js';
+import { levelFor } from '../../utils/levels.js';
+import mongoose from 'mongoose';
+import { blockMessage } from '../../utils/cancelPolicy.js';
 
 
 const registerAsDriver = asyncHandler(async (req, res) => {
@@ -134,6 +138,8 @@ const goOnline = asyncHandler(async (req, res) => {
     const driver = await Driver.findOne({ userId: req.user._id });
     if (!driver) throw new apiError(404, 'Driver profile not found');
     if (driver.status !== 'approved') throw new apiError(403, `Driver account is ${driver.status}`);
+    const standing = await driverCancelStanding(driver._id);
+    if (standing.blocked) throw new apiError(403, blockMessage(standing, 'driver'));
 
     driver.isOnline = true;
     driver.lastActiveAt = new Date();
@@ -180,6 +186,8 @@ const getNearbyTrips = asyncHandler(async (req, res) => {
     if (!driver) throw new apiError(404, 'Driver profile not found');
     if (driver.status !== 'approved') throw new apiError(403, 'Driver account not approved');
     if (!driver.isOnline) throw new apiError(400, 'You must be online to see nearby trips');
+    const blockStanding = await driverCancelStanding(driver._id);
+    if (blockStanding.blocked) throw new apiError(403, blockMessage(blockStanding, 'driver'));
     // A driver already on a ride is not offered new requests.
     if (driver.isOnRide) {
         return res.status(200).json(new apiResponse(200, [], 'You are on a ride'));
@@ -224,6 +232,17 @@ const getNearbyTrips = asyncHandler(async (req, res) => {
 
     // Aggregation returns plain docs — populate the rider fields the app needs.
     const trips = await Trip.populate(visible, { path: 'userId', select: 'name rating avatarUrl' });
+
+    // Each customer's level (Basic/Gold/Platinum/Diamond), shown on the request.
+    const riderIds = [...new Set(trips.map((t) => String(t.userId?._id || t.userId)).filter(Boolean))];
+    if (riderIds.length) {
+        const counts = await Trip.aggregate([
+            { $match: { userId: { $in: riderIds.map((id) => new mongoose.Types.ObjectId(id)) }, status: 'completed' } },
+            { $group: { _id: '$userId', n: { $sum: 1 } } },
+        ]);
+        const byId = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));
+        trips.forEach((t) => { t.riderLevel = levelFor(byId[String(t.userId?._id || t.userId)] || 0).id; });
+    }
 
     return res.status(200).json(new apiResponse(200, trips, 'Nearby trips fetched'));
 });

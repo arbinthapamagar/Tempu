@@ -6,6 +6,8 @@ import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { compatibleTypes, isDispatchExpired, isWithinCurrentRing } from '../config/dispatch.js';
+import { driverCancelStanding } from '../utils/standingService.js';
+import { blockMessage } from '../utils/cancelPolicy.js';
 
 const createBid = asyncHandler(async (req, res) => {
     const { tripId, amount, message } = req.body;
@@ -15,6 +17,8 @@ const createBid = asyncHandler(async (req, res) => {
     if (!driver) throw new apiError(404, 'Driver profile not found');
     if (driver.status !== 'approved') throw new apiError(403, 'Driver account not approved');
     if (!driver.isOnline) throw new apiError(400, 'You must be online to place bids');
+    const standing = await driverCancelStanding(driver._id);
+    if (standing.blocked) throw new apiError(403, blockMessage(standing, 'driver'));
 
     const trip = await Trip.findById(tripId);
     if (!trip) throw new apiError(404, 'Trip not found');

@@ -26,7 +26,7 @@ export function getActiveSlot(timeSlots = [], hour) {
 }
 
 // Returns the standard fare (Rs, rounded) or null if the vehicle isn't priced.
-export function computeStandardFare(config, { vehicleType, distanceKm, cityName = null, hour }) {
+export function computeStandardFare(config, { vehicleType, distanceKm, cityName = null, hour, surge = 1 }) {
   const v = config?.vehicles?.[vehicleType];
   if (!v) return null;
 
@@ -58,6 +58,10 @@ export function computeStandardFare(config, { vehicleType, distanceKm, cityName 
 
   // Never below the fair minimum per km.
   perKm = Math.max(perKm, minPerKmOf(config));
+
+  // High demand where the ride starts (demand zones, 1x-2x).
+  const s = Number(surge);
+  if (Number.isFinite(s) && s > 1) perKm *= Math.min(s, 2);
 
   let baseFare = Number(v.baseFare) || 0;
   const ov = city?.vehicleOverrides?.[vehicleType];

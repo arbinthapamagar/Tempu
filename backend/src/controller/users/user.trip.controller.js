@@ -1,6 +1,9 @@
 import { Trip } from '../../models/trip.model.js';
 import { Pricing } from '../../models/pricing.model.js';
 import { computeStandardFare, MAX_TRIP_KM } from '../../utils/fareCalc.js';
+import { Driver } from '../../models/driver.model.js';
+import { levelFor } from '../../utils/levels.js';
+import { customerCancelStanding, customerLevel, driverCancelStanding, currentDemand, surgeForPickup } from '../../utils/standingService.js';
 import { apiError } from '../../utils/apiError.js';
 import { apiResponse } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -27,9 +30,34 @@ const getFareQuote = asyncHandler(async (req, res) => {
     }
 
     const pricing = await Pricing.findOne({ key: 'global' });
-    const standardFare = pricing ? computeStandardFare(pricing, { vehicleType, distanceKm: km, cityName: city || null }) : null;
+    const surge = lat1 && lng1 ? await surgeForPickup({ lat: parseFloat(lat1), lng: parseFloat(lng1) }) : 1;
+    const standardFare = pricing ? computeStandardFare(pricing, { vehicleType, distanceKm: km, cityName: city || null, surge }) : null;
 
-    return res.status(200).json(new apiResponse(200, { vehicleType, distanceKm: km, standardFare }, 'Fare quote'));
+    return res.status(200).json(new apiResponse(200, { vehicleType, distanceKm: km, standardFare, surge }, 'Fare quote'));
+});
+
+// GET /users/standing - level + cancellation status, as a customer and (if
+// they drive) as a driver.
+const getMyStanding = asyncHandler(async (req, res) => {
+    const [level, cancel, driver] = await Promise.all([
+        customerLevel(req.user._id),
+        customerCancelStanding(req.user._id),
+        Driver.findOne({ userId: req.user._id }).select('totalRides status').lean(),
+    ]);
+    let asDriver = null;
+    if (driver) {
+        asDriver = {
+            level: levelFor(driver.totalRides),
+            cancel: await driverCancelStanding(driver._id),
+        };
+    }
+    return res.status(200).json(new apiResponse(200, { customer: { level, cancel }, driver: asDriver }, 'Standing'));
+});
+
+// GET /users/demand - demand zones (busy areas with higher fares).
+const getDemandZones = asyncHandler(async (req, res) => {
+    const zones = await currentDemand();
+    return res.status(200).json(new apiResponse(200, { zones, updatedAt: new Date() }, 'Demand zones'));
 });
 
 const getTripHistory = asyncHandler(async (req, res) => {
@@ -100,4 +128,4 @@ const getActiveTrip = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, trip || null, trip ? 'Active trip' : 'No active trip'));
 });
 
-export { getTripHistory, getTripById, getFareQuote, getActiveTrip };
+export { getTripHistory, getTripById, getFareQuote, getActiveTrip, getMyStanding, getDemandZones };
