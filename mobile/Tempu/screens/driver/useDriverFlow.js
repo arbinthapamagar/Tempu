@@ -349,7 +349,19 @@ export default function useDriverFlow(initialOnline = false) {
     setWatchMode(null);
   }, []);
 
+  // Driver backs out before the trip starts. Returns the cancellation standing
+  // ({recent, limit, blocked, blockedUntil}) so the screen can explain it.
+  const cancelActiveTrip = useCallback(async (reason) => {
+    if (!activeTrip) return null;
+    const res = await tripApi.driverCancel(activeTrip._id, reason);
+    finishActiveTrip();
+    const standing = res?.data?.standing || null;
+    if (standing?.blocked) setOnline(false);
+    return standing;
+  }, [activeTrip, finishActiveTrip]);
+
   return {
+    cancelActiveTrip,
     online,
     togglingOnline,
     toggleOnline,

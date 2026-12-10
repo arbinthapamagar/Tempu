@@ -1,3 +1,4 @@
+import { notify } from '../../utils/notify';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bidApi, tripApi } from '../../api/trip.api';
@@ -113,10 +114,12 @@ export default function useRideFlow() {
   // real price (not a fixed number) and the selected one is the bid floor.
   const [fares, setFares] = useState({});
   const [fareError, setFareError] = useState('');
+  const [surge, setSurge] = useState(1); // demand-zone multiplier at the pickup
   useEffect(() => {
     if (step !== 'options' || !pickupCoords || !destCoords) {
       setFares({});
       setFareError('');
+      setSurge(1);
       return;
     }
     let cancelled = false;
@@ -128,6 +131,7 @@ export default function useRideFlow() {
             lat1: pickupCoords.lat, lng1: pickupCoords.lng,
             lat2: destCoords.lat, lng2: destCoords.lng,
           });
+          if (res.data?.surge) setSurge(res.data.surge);
           return [v.id, res.data?.standardFare ?? null, null];
         } catch (err) {
           return [v.id, null, err?.message || null]; // server still enforces on create
@@ -270,6 +274,9 @@ export default function useRideFlow() {
         if (status === 'cancelled') {
           clearInterval(tripStatusPollRef.current);
           reset();
+          if (res.data?.cancelledBy === 'driver') {
+            notify('Your driver cancelled', 'Sorry about that. Please request the ride again. Other drivers nearby can bid.');
+          }
         } else if (status === 'completed') {
           clearInterval(tripStatusPollRef.current);
           // Stay on 'active' step so user sees completed state and can rate
@@ -317,15 +324,20 @@ export default function useRideFlow() {
   // Rider cancels an accepted / arriving trip. Must reach the server, or the
   // driver keeps heading to the pickup and the rider's next booking is
   // rejected as "already have an active trip". Throws so the UI can tell.
+  // Returns the cancellation standing after this cancel (or null).
   const cancelActive = useCallback(async () => {
-    if (tripId) await tripApi.cancel(tripId);
+    let standing = null;
+    if (tripId) standing = (await tripApi.cancel(tripId))?.data?.standing || null;
     reset();
+    return standing;
   }, [tripId, reset]);
 
   const requestRide = useCallback(async () => {
     if (!destination.trim()) return;
     const price = Number(offeredPrice);
-    if (!price || price < 50) return;
+    // The server checks the fare floor (standard fare); short rides can be
+    // under Rs 50 now, so don't silently drop them here.
+    if (!price || price <= 0) return;
 
     setTripError('');
     setCreatingTrip(true);
@@ -418,6 +430,7 @@ export default function useRideFlow() {
     standardFare,
     fares,
     fareError,
+    surge,
     tripId,
     bids,
     creatingTrip,

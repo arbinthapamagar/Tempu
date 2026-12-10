@@ -1,3 +1,4 @@
+import { notify } from '../../utils/notify';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -71,9 +72,24 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
   } = flow;
 
   const onCancelActive = () => {
-    cancelActive().catch((err) =>
-      Alert.alert('Could not cancel', err?.message || 'Please try again.'),
-    );
+    const go = () => cancelActive()
+      .then((st) => {
+        if (st?.blocked) {
+          notify('Booking paused for 30 min', `You cancelled ${st.recent} rides in 24 hours after a driver accepted.`);
+        } else if (st?.recent) {
+          notify('Ride cancelled', `Cancellations in 24 h: ${st.recent} of ${st.limit}. At ${st.limit} you can't book for 30 minutes.`);
+        }
+      })
+      .catch((err) => Alert.alert('Could not cancel', err?.message || 'Please try again.'));
+    const msg = 'Your driver is already on the way. 3 cancellations in 24 hours pauses booking for 30 minutes.';
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Cancel this ride?\n\n${msg}`)) go();
+    } else {
+      Alert.alert('Cancel this ride?', msg, [
+        { text: 'Keep ride', style: 'cancel' },
+        { text: 'Cancel ride', style: 'destructive', onPress: go },
+      ]);
+    }
   };
 
   const [mapTarget, setMapTarget] = useState('dest');
@@ -209,6 +225,7 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
               standardFare={standardFare}
               fares={flow.fares}
               fareError={flow.fareError}
+              surge={flow.surge}
               onConfirm={requestRide}
               loading={creatingTrip}
               payment={payment}

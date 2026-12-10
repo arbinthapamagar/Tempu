@@ -88,6 +88,10 @@ export const userApi = {
     api.get(`/users/geo/directions?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}`),
 
   // Fare quote (standard fare from Pricing Control - used as the bid floor)
+  // Level (Basic/Gold/Platinum/Diamond) + cancellation status, as customer and driver.
+  getStanding: () => api.get('/users/standing'),
+  // Busy areas: [{lat,lng,radiusM,requests,drivers,multiplier}]
+  getDemand: () => api.get('/users/demand'),
   getFareQuote: (params) => {
     const qs = new URLSearchParams(params).toString();
     return api.get(`/users/fare-quote?${qs}`);
