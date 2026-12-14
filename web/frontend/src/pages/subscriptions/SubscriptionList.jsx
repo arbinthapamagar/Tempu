@@ -67,56 +67,39 @@ export default function SubscriptionList() {
     { value: 'expired', label: 'Expired' },
   ]
 
+  // Six columns so the table fits a laptop screen without scrolling sideways.
   const columns = [
     {
-      key: 'userId',
-      header: 'Subscriber',
-      render: (val) => (
-        <div className="flex items-center gap-2">
-          <Avatar name={val?.name} size="xxs" />
-          <div className="leading-tight">
-            <p className="text-[13px] font-medium text-gray-900">{val?.name || '-'}</p>
-            <p className="text-[11px] text-gray-400">{val?.phone}</p>
+      key: 'riderName',
+      header: 'Rider',
+      render: (_, row) => (
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Avatar name={riderOf(row) || row.userId?.name} size="xs" />
+          <div className="leading-tight min-w-0">
+            <p className="text-[13px] font-medium text-gray-900 truncate">{riderOf(row) || row.userId?.name || '-'}</p>
+            <p className="text-[11px] text-gray-400 truncate">
+              {PURPOSE_LABELS[row.purpose] || (row.plan === 'parent' ? 'School' : 'Other')}
+              {row.userId?.name && riderOf(row) && riderOf(row) !== row.userId.name ? ` · for ${row.userId.name}` : ''}
+              {row.userId?.phone ? ` · ${row.userId.phone}` : ''}
+            </p>
           </div>
         </div>
       ),
     },
     {
-      key: 'riderName',
-      header: 'Rider',
-      render: (_, row) => (
-        <div className="leading-tight">
-          <p className="text-[13px] text-gray-900">{riderOf(row) || '-'}</p>
-          <p className="text-[11px] text-gray-400">
-            {PURPOSE_LABELS[row.purpose] || (row.plan === 'parent' ? 'School' : row.purpose || '-')}
+      key: 'pickup',
+      header: 'Route & times',
+      render: (val, row) => (
+        <div className="text-xs leading-tight min-w-0 max-w-[340px]">
+          <p className="text-gray-800 truncate" title={`${val?.address} → ${row.dropoff?.address}`}>
+            {shortPlace(val?.address)} <span className="text-gray-400">→</span> {shortPlace(row.dropoff?.address)}
+          </p>
+          <p className="text-gray-500 mt-0.5">
+            {row.pickupTime || '-'}{row.dropoffTime ? `, back ${row.dropoffTime}` : ', one way'}
+            <span className="text-gray-400"> · {daysText(row.days)}</span>
           </p>
         </div>
       ),
-    },
-    {
-      key: 'pickup',
-      header: 'Route',
-      render: (val, row) => (
-        <div className="text-xs max-w-[220px]">
-          <p className="text-gray-700 truncate" title={val?.address}>{val?.address || '-'}</p>
-          <p className="text-gray-400 truncate" title={row.dropoff?.address}>-&gt; {row.dropoff?.address || '-'}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'pickupTime',
-      header: 'Times',
-      render: (val, row) => (
-        <div className="text-xs text-gray-600 whitespace-nowrap">
-          <p>Going: {val || '-'}</p>
-          <p>{row.dropoffTime ? `Return: ${row.dropoffTime}` : <span className="text-gray-400">One way</span>}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'days',
-      header: 'Days',
-      render: (val) => <span className="text-xs text-gray-600">{daysText(val)}</span>,
     },
     {
       key: 'primaryDriver',
@@ -129,7 +112,7 @@ export default function SubscriptionList() {
       ) : (
         <button
           onClick={(e) => { e.stopPropagation(); setAssignFor(row) }}
-          className="px-2 py-0.5 rounded bg-red-50 text-red-600 text-xs font-semibold hover:bg-red-100 whitespace-nowrap"
+          className="px-2.5 py-1 rounded-full bg-red-50 text-red-600 text-xs font-semibold hover:bg-red-100 whitespace-nowrap"
         >
           Needs driver
         </button>
@@ -138,31 +121,23 @@ export default function SubscriptionList() {
     {
       key: 'monthlyPrice',
       header: 'Monthly',
-      render: (val) => <span className="font-medium text-orange-600">{formatCurrency(val)}</span>,
+      render: (val) => <span className="font-medium text-gray-900 whitespace-nowrap">{formatCurrency(val)}</span>,
     },
     {
       key: 'status',
       header: 'Status',
-      render: (val) => <StatusBadge status={val} />,
-    },
-    {
-      key: 'startDate',
-      header: 'Period',
       render: (val, row) => (
-        <div className="text-xs text-gray-600">
-          <p>{formatDate(val, 'MMM dd')}</p>
-          <p>-&gt; {formatDate(row.endDate, 'MMM dd, yyyy')}</p>
+        <div className="leading-tight">
+          <StatusBadge status={val} />
+          <p className="text-[11px] text-gray-400 mt-1 whitespace-nowrap">until {formatDate(row.endDate, 'MMM dd')}</p>
         </div>
       ),
     },
     {
       key: '_id',
-      header: 'Actions',
+      header: '',
       render: (id, row) => (
-        <div className="flex items-center gap-1">
-          <button title="View" onClick={(e) => { e.stopPropagation(); setSelected(row) }} className="p-1.5 hover:bg-orange-50 rounded text-gray-400 hover:text-orange-600">
-            <Eye className="h-4 w-4" />
-          </button>
+        <div className="flex items-center justify-end gap-1">
           <button title="Assign drivers" onClick={(e) => { e.stopPropagation(); setAssignFor(row) }} className="p-1.5 hover:bg-orange-50 rounded text-gray-400 hover:text-orange-600">
             <Users className="h-4 w-4" />
           </button>
@@ -176,6 +151,9 @@ export default function SubscriptionList() {
               <Play className="h-4 w-4" />
             </button>
           )}
+          <button title="Details" onClick={(e) => { e.stopPropagation(); setSelected(row) }} className="p-1.5 hover:bg-orange-50 rounded text-gray-400 hover:text-orange-600">
+            <Eye className="h-4 w-4" />
+          </button>
         </div>
       ),
     },
@@ -215,7 +193,7 @@ export default function SubscriptionList() {
         )}
       </div>
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} title="Subscription Details" size="lg">
+      <Modal open={!!selected} onClose={() => setSelected(null)} title="Monthly plan" size="lg">
         {selected && <SubscriptionDetail row={selected} onAssign={(s) => setAssignFor(s)} />}
       </Modal>
 
@@ -224,13 +202,12 @@ export default function SubscriptionList() {
   )
 }
 
-function Field({ label, children }) {
-  return (
-    <div className="bg-gray-50 rounded-lg p-3">
-      <p className="text-xs text-gray-400 mb-0.5">{label}</p>
-      <div className="text-sm font-medium text-gray-800">{children || '-'}</div>
-    </div>
-  )
+const HISTORY_BY = { passenger: 'Passenger', driver: 'Driver', admin: 'Admin', system: 'System' }
+const HISTORY_DOT = { passenger: 'bg-sky-400', driver: 'bg-amber-400', admin: 'bg-orange-500', system: 'bg-gray-300' }
+
+// "Koteshwor, Kathmandu" -> "Koteshwor" for the narrow list column.
+function shortPlace(a) {
+  return String(a || '-').split(',')[0]
 }
 
 function SubscriptionDetail({ row, onAssign }) {
@@ -254,25 +231,30 @@ function SubscriptionDetail({ row, onAssign }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Plan"><StatusBadge status={sub.plan} /></Field>
-        <Field label="Status"><StatusBadge status={sub.status} /></Field>
-        <Field label="Rider">
-          {riderOf(sub) || sub.userId?.name}
-          {sub.riderPhone && <span className="block text-xs text-gray-400 font-normal">{sub.riderPhone}</span>}
-        </Field>
-        <Field label="Purpose">{PURPOSE_LABELS[sub.purpose] || sub.purpose}</Field>
-        <Field label="Days">{daysText(sub.days)}</Field>
-        <Field label="Vehicle Type"><span className="capitalize">{sub.vehicleType}</span></Field>
-        <Field label="Going">{sub.pickupTime}</Field>
-        <Field label="Return">{sub.dropoffTime || 'One way'}</Field>
-        <Field label="Monthly Price">{formatCurrency(sub.monthlyPrice)}</Field>
-        <Field label="Period">{formatDate(sub.startDate)} - {formatDate(sub.endDate)}</Field>
-        {extra.map(({ label, value }) => <Field key={label} label={label}>{value}</Field>)}
-      </div>
-      <div className="grid grid-cols-1 gap-2">
-        <Field label="Pickup Address"><span className="font-normal">{sub.pickup?.address}</span></Field>
-        <Field label="Drop-off Address"><span className="font-normal">{sub.dropoff?.address}</span></Field>
+      {/* Summary */}
+      <div className="rounded-lg border border-gray-200 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-base font-semibold text-gray-900">
+              {riderOf(sub) || sub.userId?.name}
+              <span className="ml-2 text-xs font-normal text-gray-400">{PURPOSE_LABELS[sub.purpose] || sub.purpose}</span>
+            </p>
+            <p className="text-sm text-gray-700 mt-1">{sub.pickup?.address} <span className="text-gray-400">→</span> {sub.dropoff?.address}</p>
+            <p className="text-xs text-gray-500 mt-1">
+              {sub.pickupTime}{sub.dropoffTime ? `, back ${sub.dropoffTime}` : ', one way'} · {daysText(sub.days)}
+            </p>
+          </div>
+          <div className="text-right shrink-0">
+            <StatusBadge status={sub.status} />
+            <p className="text-sm font-semibold text-gray-900 mt-1">{formatCurrency(sub.monthlyPrice)}<span className="text-xs font-normal text-gray-400">/month</span></p>
+            <p className="text-[11px] text-gray-400">{formatDate(sub.startDate, 'MMM dd')} – {formatDate(sub.endDate, 'MMM dd, yyyy')}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
+          <span>Booked by <span className="text-gray-800">{sub.userId?.name}</span> {sub.userId?.phone}</span>
+          {sub.riderPhone && <span>Rider phone <span className="text-gray-800">{sub.riderPhone}</span></span>}
+          {extra.map(({ label, value }) => <span key={label}>{label} <span className="text-gray-800">{value}</span></span>)}
+        </div>
       </div>
 
       {/* Drivers */}
@@ -318,6 +300,26 @@ function SubscriptionDetail({ row, onAssign }) {
           <div className="border border-gray-200 rounded-lg divide-y divide-gray-100">
             {covers.map((c) => <CoverRow key={c.date} sub={sub} cover={c} />)}
           </div>
+        )}
+      </div>
+
+      {/* History: everything that happened to this plan */}
+      <div>
+        <p className="text-sm font-semibold text-gray-900 mb-2">History</p>
+        {(sub.history || []).length === 0 ? (
+          <p className="text-xs text-gray-400 bg-gray-50 rounded-lg p-3">Nothing recorded yet.</p>
+        ) : (
+          <ol className="border-l border-gray-200 ml-1.5 space-y-2.5">
+            {[...sub.history].reverse().map((h, i) => (
+              <li key={i} className="pl-4 relative">
+                <span className={cn('absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full', HISTORY_DOT[h.by] || 'bg-gray-300')} />
+                <p className="text-[13px] text-gray-800">{h.action}</p>
+                <p className="text-[11px] text-gray-400">
+                  {formatDate(h.at, 'MMM dd, yyyy HH:mm')} · {HISTORY_BY[h.by] || h.by}{h.byName ? ` (${h.byName})` : ''}
+                </p>
+              </li>
+            ))}
+          </ol>
         )}
       </div>
 
@@ -374,10 +376,10 @@ function CoverRow({ sub, cover }) {
 
   const save = useMutation({
     mutationFn: () => subscriptionsApi.setDayCover(sub._id, cover.date, driverId),
-    onSuccess: () => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['subscription', sub._id] })
       qc.invalidateQueries({ queryKey: ['subscriptions'] })
-      toast.success('Day covered')
+      toast.success(res?.message || 'Day covered')
       setPicking(false)
       setDriverId('')
     },
@@ -416,7 +418,7 @@ function CoverRow({ sub, cover }) {
               <option key={String(m.driverId)} value={String(m.driverId)}>
                 {m.other
                   ? `${m.name} · ${m.vehiclePlate || 'no plate'} · not a route match`
-                  : `${m.name} · ${m.vehiclePlate || 'no plate'} · ${m.km} km off · ${m.load}/${m.maxRiders}`}
+                  : `${m.name} · ${m.vehiclePlate || 'no plate'} · ${m.km} km off · ${m.load}/${m.maxRiders}${m.clash ? ' · busy then' : ''}`}
               </option>
             ))}
           </select>

@@ -95,3 +95,27 @@ test('cleanDays drops junk and repeats', () => {
     assert.deepEqual(cleanDays([1, 1, 9, '2']), [1, 2]);
     assert.deepEqual(cleanDays('x'), [0, 1, 2, 3, 4, 5]);
 });
+
+import { timesClash, clashWith, addHistory } from '../src/utils/subscriptionMatch.js';
+
+test('timesClash: same weekday and times within 45 min', () => {
+    const a = { days: [1, 2], pickupTime: '07:30', dropoffTime: '15:30' };
+    assert.equal(timesClash(a, { days: [2], pickupTime: '07:45' }), true);
+    assert.equal(timesClash(a, { days: [2], pickupTime: '09:00' }), false);
+    assert.equal(timesClash(a, { days: [5], pickupTime: '07:30' }), false);
+    assert.equal(timesClash(a, { days: [1], pickupTime: '12:00', dropoffTime: '15:10' }), true);
+});
+
+test('clashWith ignores the plan itself', () => {
+    const p = { _id: 'p1', days: [1], pickupTime: '07:30' };
+    assert.equal(clashWith(p, [p]), null);
+    assert.equal(clashWith(p, [{ _id: 'p2', days: [1], pickupTime: '07:40' }])._id, 'p2');
+});
+
+test('addHistory appends and keeps the last 200', () => {
+    const plan = { history: Array.from({ length: 200 }, (_, i) => ({ action: String(i) })) };
+    addHistory(plan, { action: 'new', by: 'admin', byName: 'Ops' });
+    assert.equal(plan.history.length, 200);
+    assert.equal(plan.history.at(-1).action, 'new');
+    assert.equal(plan.history[0].action, '1');
+});

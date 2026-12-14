@@ -7,7 +7,7 @@ import { Notification } from '../models/notification.model.js';
 import { AdminNotification } from '../models/adminNotification.model.js';
 import { Admin } from '../models/admin.model.js';
 import { DriverAvailability } from '../models/driverAvaibility.mdoel.js';
-import { pickCover, runsOn } from './subscriptionMatch.js';
+import { pickCover, runsOn, addHistory, clashWith } from './subscriptionMatch.js';
 
 const REASON_TEXT = { sick: 'is sick', personal: 'is away', vehicle_issue: 'has a vehicle problem', other: 'is not available' };
 
@@ -49,6 +49,24 @@ async function plansNeeding(driver, date) {
         .populate({ path: 'primaryDriver', select: 'status userId', populate: { path: 'userId', select: 'name' } });
 }
 
+// Plans the given drivers drive on `date` (as main, or covering), with who
+// drives each: [{ ...plan, driverIds: [..] }]. Excludes `exceptId`.
+async function ridesOn(driverIds, date, exceptId) {
+    if (!driverIds.length) return [];
+    const ids = driverIds.map(String);
+    const plans = await Subscription.find({
+        _id: { $ne: exceptId },
+        status: 'active',
+        $or: [{ primaryDriver: { $in: driverIds } }, { dayCovers: { $elemMatch: { date, coverDriver: { $in: driverIds } } } }],
+    }).select('primaryDriver dayCovers days pickupTime dropoffTime').lean();
+    return plans.filter((p) => runsOn(p, date)).map((p) => {
+        const c = (p.dayCovers || []).find((x) => x.date === date);
+        // Who actually drives it that day.
+        const drives = c ? (c.coverDriver ? String(c.coverDriver) : null) : String(p.primaryDriver);
+        return { ...p, driverIds: drives && ids.includes(drives) ? [drives] : [] };
+    });
+}
+
 export async function coverDay(driver, date, reason = 'sick') {
     const off = await offDriverIds(date);
     const plans = await plansNeeding(driver, date);
@@ -63,7 +81,11 @@ export async function coverDay(driver, date, reason = 'sick') {
         // Candidates: the backups, plus the main driver when it's a cover who dropped out.
         const pool = [...(plan.backupDrivers || [])];
         if (existing && plan.primaryDriver && String(plan.primaryDriver._id) !== String(driver._id)) pool.unshift(plan.primaryDriver);
-        const cover = pickCover(pool.filter((d) => String(d._id) !== String(driver._id)), off);
+        // Skip anyone already driving another plan at about the same time.
+        const candidates = pool.filter((d) => String(d._id) !== String(driver._id));
+        const busy = await ridesOn(candidates.map((d) => d._id), date, plan._id);
+        const free = candidates.filter((d) => !clashWith(plan, busy.filter((b) => b.driverIds.includes(String(d._id)))));
+        const cover = pickCover(free, off);
 
         const entry = {
             date,
@@ -72,9 +94,13 @@ export async function coverDay(driver, date, reason = 'sick') {
             reason: existing?.reason || reason,
         };
         plan.dayCovers = [...plan.dayCovers.filter((c) => c.date !== date), entry];
+        const who = plan.riderName || plan.childName || 'the rider';
+        addHistory(plan, {
+            action: `${date}: ${name} ${REASON_TEXT[reason] || 'is off'}. ${cover ? `${cover.userId?.name || 'A backup'} covers` : 'No backup free, admins told'}`,
+            by: 'driver', byName: name,
+        });
         await plan.save();
 
-        const who = plan.riderName || plan.childName || 'the rider';
         if (cover) {
             covered.push({ subscriptionId: plan._id, riderName: who, coverDriverId: cover._id, coverDriverName: cover.userId?.name || null });
             await notifyDriver(cover._id, 'You are covering a monthly ride',
@@ -101,6 +127,8 @@ export async function uncoverDay(driver, date) {
     for (const plan of plans) {
         const c = plan.dayCovers.find((x) => x.date === date);
         plan.dayCovers = plan.dayCovers.filter((x) => x.date !== date);
+        const back = (await Driver.findById(driver._id).populate('userId', 'name'))?.userId?.name || 'The driver';
+        addHistory(plan, { action: `${date}: ${back} is back and drives`, by: 'driver', byName: back });
         await plan.save();
         if (c?.coverDriver) await notifyDriver(c.coverDriver, 'Cover no longer needed', `${date}: the usual driver is back for ${plan.riderName || plan.childName || 'the monthly ride'}. No need to cover.`, plan._id);
         await notifyParent(plan, 'Your usual driver is back', `Your usual driver will drive on ${date}.`);

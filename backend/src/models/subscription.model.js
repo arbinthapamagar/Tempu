@@ -110,6 +110,17 @@ const subscriptionSchema = new mongoose.Schema(
             },
         ],
         assignedAt: { type: Date, default: null },
+        // What happened to this plan, newest last: sign-up, drivers assigned,
+        // days off and covers, status changes. Shown in the admin plan detail.
+        history: [
+            {
+                _id: false,
+                at: { type: Date, default: Date.now },
+                action: { type: String, required: true },
+                by: { type: String, enum: ['passenger', 'driver', 'admin', 'system'], default: 'system' },
+                byName: { type: String, default: null },
+            },
+        ],
         monthlyPrice: {
             type: Number,
             required: true,

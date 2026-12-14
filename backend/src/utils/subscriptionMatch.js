@@ -131,3 +131,24 @@ export function cleanDays(days) {
     const out = [...new Set(days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
     return out.length ? out : [0, 1, 2, 3, 4, 5];
 }
+
+// Adds a line to the plan's history (kept to the last 200 lines).
+export function addHistory(plan, { action, by = 'system', byName = null }) {
+    plan.history = [...(plan.history || []), { at: new Date(), action, by, byName }].slice(-200);
+}
+
+// Do two plans need the same driver at about the same time? True when they
+// share a weekday and any of their ride times are within `windowMin`.
+export function timesClash(a, b, windowMin = 45) {
+    const daysA = a.days?.length ? a.days : [0, 1, 2, 3, 4, 5, 6];
+    const daysB = b.days?.length ? b.days : [0, 1, 2, 3, 4, 5, 6];
+    if (!daysA.some((d) => daysB.includes(d))) return false;
+    const ta = [a.pickupTime, a.dropoffTime].map(minutesOf).filter((t) => t != null);
+    const tb = [b.pickupTime, b.dropoffTime].map(minutesOf).filter((t) => t != null);
+    return ta.some((x) => tb.some((y) => Math.abs(x - y) < windowMin));
+}
+
+// First plan in `others` that clashes with `plan`, or null.
+export function clashWith(plan, others) {
+    return (others || []).find((o) => String(o._id) !== String(plan._id) && timesClash(plan, o)) || null;
+}

@@ -9,7 +9,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import { metresBetween } from '../../config/dispatch.js';
 import { computeStandardFare, MAX_TRIP_KM } from '../../utils/fareCalc.js';
 import {
-    PLAN_VEHICLE, minutesOf, nepalDate, runsOn, monthlyQuote, cleanDays,
+    PLAN_VEHICLE, minutesOf, nepalDate, runsOn, monthlyQuote, cleanDays, addHistory,
 } from '../../utils/subscriptionMatch.js';
 import { notifyAdmins } from '../../utils/subscriptionCover.js';
 
@@ -61,6 +61,7 @@ function withToday(sub) {
     const today = nepalDate();
     o.upcomingCovers = (sub.dayCovers || []).filter((c) => c.date >= today).map((c) => ({ date: c.date, reason: c.reason, covered: !!c.coverDriver }));
     delete o.dayCovers;
+    delete o.history;
     return o;
 }
 
@@ -127,6 +128,7 @@ const createSubscription = asyncHandler(async (req, res) => {
         childAge: purpose === 'school' ? childAge || null : null,
         schoolName: schoolName || (purpose === 'school' ? to.address : null),
         childPhoto: childPhoto || null,
+        history: [{ at: new Date(), action: `Signed up: ${from.address} to ${to.address}, ${pickupTime}${dropoffTime ? ` and back ${dropoffTime}` : ''}, Rs ${quote.monthlyPrice}/month`, by: 'passenger', byName: req.user.name || null }],
     });
 
     await User.findByIdAndUpdate(req.user._id, { subscription: subscription._id, ...(purpose === 'school' ? { userType: 'parent' } : {}) });
@@ -155,6 +157,7 @@ const cancelSubscription = asyncHandler(async (req, res) => {
     if (subscription.status === 'cancelled') throw new apiError(400, 'Already cancelled');
 
     subscription.status = 'cancelled';
+    addHistory(subscription, { action: 'Cancelled by the passenger', by: 'passenger', byName: req.user.name || null });
     await subscription.save();
     return res.status(200).json(new apiResponse(200, subscription, 'Subscription cancelled'));
 });
@@ -165,6 +168,7 @@ const pauseSubscription = asyncHandler(async (req, res) => {
     if (subscription.status !== 'active') throw new apiError(400, 'Only active subscriptions can be paused');
 
     subscription.status = 'paused';
+    addHistory(subscription, { action: 'Paused by the passenger', by: 'passenger', byName: req.user.name || null });
     await subscription.save();
     return res.status(200).json(new apiResponse(200, subscription, 'Subscription paused'));
 });
@@ -175,6 +179,7 @@ const resumeSubscription = asyncHandler(async (req, res) => {
     if (subscription.status !== 'paused') throw new apiError(400, 'Only paused subscriptions can be resumed');
 
     subscription.status = 'active';
+    addHistory(subscription, { action: 'Resumed by the passenger', by: 'passenger', byName: req.user.name || null });
     await subscription.save();
     return res.status(200).json(new apiResponse(200, subscription, 'Subscription resumed'));
 });

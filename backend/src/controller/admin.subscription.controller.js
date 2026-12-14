@@ -5,7 +5,7 @@ import { Driver } from '../models/driver.model.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { scoreDriver, isDateString, nepalDate, PLAN_VEHICLE } from '../utils/subscriptionMatch.js';
+import { scoreDriver, isDateString, nepalDate, PLAN_VEHICLE, addHistory, clashWith, runsOn } from '../utils/subscriptionMatch.js';
 import { notifyDriver, notifyParent } from '../utils/subscriptionCover.js';
 
 function guard(req) {
@@ -26,11 +26,16 @@ const getSubscriptionDriverMatches = asyncHandler(async (req, res) => {
         { $group: { _id: '$primaryDriver', n: { $sum: 1 } } },
     ]);
     const loadOf = Object.fromEntries(loads.map((l) => [String(l._id), l.n]));
+    // Plans each driver already drives, to spot two rides at the same time.
+    const busy = await Subscription.find({ status: { $in: ['active', 'paused'] }, primaryDriver: { $in: drivers.map((d) => d._id) }, _id: { $ne: plan._id } })
+        .select('primaryDriver days pickupTime dropoffTime pickup.address dropoff.address').lean();
+    const busyOf = (id) => busy.filter((b) => String(b.primaryDriver) === String(id));
 
     const matches = drivers
         .map((d) => {
             const s = scoreDriver(d, plan, loadOf[String(d._id)] || 0);
             if (!s) return null;
+            const c = clashWith(plan, busyOf(d._id));
             return {
                 driverId: d._id,
                 name: d.userId?.name,
@@ -43,10 +48,12 @@ const getSubscriptionDriverMatches = asyncHandler(async (req, res) => {
                 ...s,
                 isMain: String(plan.primaryDriver) === String(d._id),
                 isBackup: (plan.backupDrivers || []).some((b) => String(b) === String(d._id)),
+                // Already drives another plan at about the same time.
+                clash: c ? `Already drives ${c.pickupTime}${c.dropoffTime ? `/${c.dropoffTime}` : ''}: ${c.pickup?.address} to ${c.dropoff?.address}` : null,
             };
         })
         .filter(Boolean)
-        .sort((a, b) => a.score - b.score)
+        .sort((a, b) => (!!a.clash - !!b.clash) || a.score - b.score)
         .slice(0, 15);
 
     return res.status(200).json(new apiResponse(200, {
@@ -87,6 +94,13 @@ const assignDriverToSubscription = asyncHandler(async (req, res) => {
     plan.primaryDriver = driverId;
     plan.backupDrivers = backupDriverIds;
     plan.assignedAt = new Date();
+    const nameOf = async (id) => (await Driver.findById(id).populate('userId', 'name'))?.userId?.name || 'driver';
+    const mainName = await nameOf(driverId);
+    const backupNames = await Promise.all(backupDriverIds.map(nameOf));
+    addHistory(plan, {
+        action: `Main driver ${mainName}${backupNames.length ? `, backups ${backupNames.join(', ')}` : ', no backups'}`,
+        by: 'admin', byName: req.admin.name,
+    });
     await plan.save();
 
     const route = `${plan.pickup.address} to ${plan.dropoff.address}`;
@@ -121,6 +135,11 @@ const setSubscriptionDayCover = asyncHandler(async (req, res) => {
     const offDriver = existing?.offDriver || plan.primaryDriver;
     if (!offDriver) throw new apiError(400, 'Assign a main driver to this plan first');
     if (String(offDriver) === String(driver._id)) throw new apiError(400, 'Pick a driver other than the one who is off');
+    // Warn (don't block) when this driver already has a ride at that time.
+    const theirs = await Subscription.find({ status: 'active', _id: { $ne: plan._id }, primaryDriver: driver._id }).select('days pickupTime dropoffTime pickup.address dropoff.address').lean();
+    const clash = clashWith(plan, theirs.filter((t) => runsOn(t, date)));
+    const coverName = (await Driver.findById(driver._id).populate('userId', 'name'))?.userId?.name || 'driver';
+    addHistory(plan, { action: `${date}: ${coverName} covers (picked by admin)`, by: 'admin', byName: req.admin.name });
     plan.dayCovers = [
         ...plan.dayCovers.filter((c) => c.date !== date),
         { date, offDriver, coverDriver: driver._id, reason: existing?.reason || 'other' },
@@ -128,7 +147,8 @@ const setSubscriptionDayCover = asyncHandler(async (req, res) => {
     await plan.save();
     await notifyDriver(driver._id, 'You are covering a monthly ride', `${date}: ${plan.pickup.address} to ${plan.dropoff.address} at ${plan.pickupTime || 'the usual time'}.`, plan._id);
     await notifyParent(plan, 'Driver found', `Another Tempu driver will drive on ${date}.`);
-    return res.status(200).json(new apiResponse(200, plan, 'Day covered'));
+    const msg = clash ? `Day covered. Note: ${coverName} also drives at ${clash.pickupTime} that day.` : 'Day covered';
+    return res.status(200).json(new apiResponse(200, plan, msg));
 });
 
 export { getSubscriptionDriverMatches, assignDriverToSubscription, setSubscriptionDayCover };

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Search, Star, X } from '@/components/ui/icons'
 import { Modal } from '../../components/ui/Modal'
@@ -33,10 +33,16 @@ export function AssignDriversModal({ sub, open, onClose }) {
   const matches = useMemo(() => data?.data?.matches || [], [data])
   const showSearch = searchOpen || (!isLoading && matches.length === 0)
 
-  // Fallback list: approved Tempu drivers, filtered here by name/phone.
+  // Fallback list: approved Tempu drivers, searched on the server by name,
+  // phone or plate (typing waits a moment before asking).
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(search.trim()), 300)
+    return () => clearTimeout(t)
+  }, [search])
   const { data: allDrivers, isLoading: driversLoading } = useQuery({
-    queryKey: ['subscription-driver-search'],
-    queryFn: () => driversApi.list({ status: 'approved', vehicleType: 'tuktuk', limit: 100 }),
+    queryKey: ['subscription-driver-search', term],
+    queryFn: () => driversApi.list({ status: 'approved', vehicleType: 'tuktuk', limit: 20, search: term || undefined }),
     enabled: open && showSearch,
   })
 
@@ -67,16 +73,7 @@ export function AssignDriversModal({ sub, open, onClose }) {
     return map
   }, [sub, allDrivers, matches])
 
-  const searchResults = useMemo(() => {
-    const list = allDrivers?.data || []
-    const q = search.trim().toLowerCase()
-    if (!q) return list.slice(0, 20)
-    return list.filter((d) =>
-      (d.userId?.name || '').toLowerCase().includes(q) ||
-      (d.userId?.phone || '').includes(q) ||
-      (d.vehiclePlate || '').toLowerCase().includes(q)
-    ).slice(0, 20)
-  }, [allDrivers, search])
+  const searchResults = useMemo(() => allDrivers?.data || [], [allDrivers])
 
   const makeMain = (did) => {
     setPicks({ mainId: did, backupIds: backupIds.filter((x) => x !== did) })
@@ -246,6 +243,7 @@ export function AssignDriversModal({ sub, open, onClose }) {
                         <td className={td}>
                           <p className="truncate max-w-[160px]" title={m.routeLabel}>{m.routeLabel}</p>
                           <p className="text-[11px] text-gray-400">{m.km} km off route</p>
+                          {m.clash && <p className="text-[11px] text-red-600 max-w-[200px]" title={m.clash}>Busy then: {m.clash.replace(/^Already drives /, '')}</p>}
                         </td>
                         <td className={td}>
                           <span className={cn(full && 'text-red-600 font-medium')}>{m.load ?? 0}/{m.maxRiders ?? '-'}</span>
