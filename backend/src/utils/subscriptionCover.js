@@ -45,7 +45,8 @@ async function plansNeeding(driver, date) {
             { primaryDriver: driver._id },
             { dayCovers: { $elemMatch: { date, coverDriver: driver._id } } },
         ],
-    }).populate('backupDrivers', 'status userId').populate('primaryDriver', 'status userId');
+    }).populate({ path: 'backupDrivers', select: 'status userId', populate: { path: 'userId', select: 'name' } })
+        .populate({ path: 'primaryDriver', select: 'status userId', populate: { path: 'userId', select: 'name' } });
 }
 
 export async function coverDay(driver, date, reason = 'sick') {
@@ -75,7 +76,7 @@ export async function coverDay(driver, date, reason = 'sick') {
 
         const who = plan.riderName || plan.childName || 'the rider';
         if (cover) {
-            covered.push({ subscriptionId: plan._id, riderName: who, coverDriverId: cover._id });
+            covered.push({ subscriptionId: plan._id, riderName: who, coverDriverId: cover._id, coverDriverName: cover.userId?.name || null });
             await notifyDriver(cover._id, 'You are covering a monthly ride',
                 `${date}: please take ${who} (${plan.pickup.address} to ${plan.dropoff.address}) at ${plan.pickupTime || 'the usual time'}. The usual driver ${REASON_TEXT[reason] || 'is off'}.`, plan._id);
             await notifyParent(plan, 'Another driver today',
