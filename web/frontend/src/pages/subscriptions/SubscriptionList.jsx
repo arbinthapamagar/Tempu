@@ -11,6 +11,7 @@ import { Modal } from '../../components/ui/Modal'
 import { Avatar } from '../../components/ui/Avatar'
 import { Button } from '../../components/ui/Button'
 import { subscriptionsApi } from '../../api/subscriptions.api'
+import { driversApi } from '../../api/drivers.api'
 import { formatDate, formatCurrency } from '../../utils/format'
 import { cn } from '../../utils/cn'
 import { AssignDriversModal } from './AssignDriversModal'
@@ -343,20 +344,33 @@ function DriverLine({ d }) {
   )
 }
 
-// One day off. No cover -> highlighted, with a picker from the plan's matches.
+// One day off. No cover -> highlighted, with a picker: plan matches first, then any approved Tempu driver.
 function CoverRow({ sub, cover }) {
   const qc = useQueryClient()
   const [picking, setPicking] = useState(false)
   const [driverId, setDriverId] = useState('')
   const noCover = !cover.coverDriver
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading: matchesLoading } = useQuery({
     queryKey: ['subscription-matches', sub._id],
     queryFn: () => subscriptionsApi.getDriverMatches(sub._id),
     enabled: picking,
   })
+  // Matches leave out drivers who are full or off-route, which is often who
+  // is left when no backup is free, so also offer any approved Tempu driver.
+  const { data: allDrivers, isLoading: driversLoading } = useQuery({
+    queryKey: ['subscription-driver-search'],
+    queryFn: () => driversApi.list({ status: 'approved', vehicleType: 'tuktuk', limit: 100 }),
+    enabled: picking,
+  })
+  const isLoading = matchesLoading || driversLoading
   const offId = idOf(cover.offDriver)
-  const options = (data?.data?.matches || []).filter((m) => String(m.driverId) !== offId)
+  const matched = (data?.data?.matches || []).filter((m) => String(m.driverId) !== offId)
+  const matchedIds = new Set(matched.map((m) => String(m.driverId)))
+  const others = (allDrivers?.data || [])
+    .filter((d) => String(d._id) !== offId && !matchedIds.has(String(d._id)))
+    .map((d) => ({ driverId: d._id, name: d.userId?.name || 'Driver', vehiclePlate: d.vehiclePlate, other: true }))
+  const options = [...matched, ...others]
 
   const save = useMutation({
     mutationFn: () => subscriptionsApi.setDayCover(sub._id, cover.date, driverId),
@@ -397,10 +411,12 @@ function CoverRow({ sub, cover }) {
             disabled={isLoading}
             className="flex-1 px-2 py-1.5 text-xs text-gray-700 border border-gray-300 rounded-md bg-white focus:outline-none focus:border-orange-500"
           >
-            <option value="">{isLoading ? 'Loading drivers...' : options.length ? 'Choose a driver' : 'No matching drivers'}</option>
+            <option value="">{isLoading ? 'Loading drivers...' : options.length ? 'Choose a driver' : 'No approved Tempu drivers'}</option>
             {options.map((m) => (
               <option key={String(m.driverId)} value={String(m.driverId)}>
-                {m.name} · {m.vehiclePlate || 'no plate'} · {m.km} km off · {m.load}/{m.maxRiders}
+                {m.other
+                  ? `${m.name} · ${m.vehiclePlate || 'no plate'} · not a route match`
+                  : `${m.name} · ${m.vehiclePlate || 'no plate'} · ${m.km} km off · ${m.load}/${m.maxRiders}`}
               </option>
             ))}
           </select>

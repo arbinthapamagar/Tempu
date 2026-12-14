@@ -44,7 +44,7 @@ function todayInfo(sub) {
     if (sub.status !== 'active' || !runsOn(sub, date)) return { date, running: false };
     const cover = (sub.dayCovers || []).find((c) => c.date === date);
     if (cover) {
-        return { date, running: true, covering: !!cover.coverDriver, finding: !cover.coverDriver, driverId: cover.coverDriver || null, reason: cover.reason };
+        return { date, running: true, covering: !!cover.coverDriver, finding: !cover.coverDriver, driverId: cover.coverDriver?._id || null, reason: cover.reason };
     }
     return { date, running: true, covering: false, finding: !sub.primaryDriver, driverId: sub.primaryDriver?._id || null };
 }
@@ -52,7 +52,8 @@ function todayInfo(sub) {
 function withToday(sub) {
     const o = sub.toObject();
     const t = todayInfo(sub);
-    const pool = [sub.primaryDriver, ...(sub.backupDrivers || [])].filter(Boolean);
+    // Covers set by an admin are often not backups, so look in the covers too.
+    const pool = [sub.primaryDriver, ...(sub.backupDrivers || []), ...(sub.dayCovers || []).map((c) => c.coverDriver)].filter(Boolean);
     const d = t.driverId ? pool.find((x) => String(x._id) === String(t.driverId)) : null;
     o.today = { ...t, driver: d ? { _id: d._id, name: d.userId?.name, phone: d.userId?.phone, vehiclePlate: d.vehiclePlate } : null };
     delete o.today.driverId;
@@ -67,7 +68,8 @@ const getMySubscriptions = asyncHandler(async (req, res) => {
     const subscriptions = await Subscription.find({ userId: req.user._id })
         .sort({ createdAt: -1 })
         .populate({ path: 'primaryDriver', ...DRIVER_FIELDS })
-        .populate({ path: 'backupDrivers', ...DRIVER_FIELDS });
+        .populate({ path: 'backupDrivers', ...DRIVER_FIELDS })
+        .populate({ path: 'dayCovers.coverDriver', ...DRIVER_FIELDS });
     return res.status(200).json(new apiResponse(200, subscriptions.map(withToday), 'Subscriptions fetched'));
 });
 
@@ -141,7 +143,8 @@ const createSubscription = asyncHandler(async (req, res) => {
 const getSubscriptionById = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findOne({ _id: req.params.id, userId: req.user._id })
         .populate({ path: 'primaryDriver', ...DRIVER_FIELDS })
-        .populate({ path: 'backupDrivers', ...DRIVER_FIELDS });
+        .populate({ path: 'backupDrivers', ...DRIVER_FIELDS })
+        .populate({ path: 'dayCovers.coverDriver', ...DRIVER_FIELDS });
     if (!subscription) throw new apiError(404, 'Subscription not found');
     return res.status(200).json(new apiResponse(200, withToday(subscription), 'Subscription fetched'));
 });

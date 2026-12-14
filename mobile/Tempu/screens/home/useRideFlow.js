@@ -121,7 +121,8 @@ export default function useRideFlow() {
       setFares({});
       setFareError('');
       setSurge(1);
-      setRouteKm(null);
+      // Keep the A-to-B km while bidding: the bids sheet shows Rs/km with it.
+      if (step !== 'bidding') setRouteKm(null);
       return;
     }
     let cancelled = false;

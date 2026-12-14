@@ -538,9 +538,9 @@ function SettingsPart({ settings, onSaved }) {
           onPress={() => setSlots((ss) => [...ss, { start: '07:00', end: '09:00' }])} />
       ) : null}
 
-      <Text style={styles.section}>Riders at once</Text>
+      <Text style={styles.section}>How many plans</Text>
       <View style={[styles.card, styles.rowBetween]}>
-        <Text style={styles.body}>Most riders in one trip</Text>
+        <Text style={styles.body}>Most monthly plans you drive</Text>
         <Stepper value={String(maxRiders)}
           onMinus={() => setMaxRiders((n) => Math.max(1, n - 1))}
           onPlus={() => setMaxRiders((n) => Math.min(10, n + 1))} />

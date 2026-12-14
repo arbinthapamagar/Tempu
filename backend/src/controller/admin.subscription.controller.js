@@ -5,7 +5,7 @@ import { Driver } from '../models/driver.model.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { scoreDriver, isDateString, PLAN_VEHICLE } from '../utils/subscriptionMatch.js';
+import { scoreDriver, isDateString, nepalDate, PLAN_VEHICLE } from '../utils/subscriptionMatch.js';
 import { notifyDriver, notifyParent } from '../utils/subscriptionCover.js';
 
 function guard(req) {
@@ -78,6 +78,12 @@ const assignDriverToSubscription = asyncHandler(async (req, res) => {
     }
 
     const before = String(plan.primaryDriver || '');
+    if (before && before !== String(driverId)) {
+        // Day-off covers made for the old main driver no longer apply: from
+        // today on, the new main driver drives those days.
+        const today = nepalDate();
+        plan.dayCovers = plan.dayCovers.filter((c) => c.date < today || String(c.offDriver) !== before);
+    }
     plan.primaryDriver = driverId;
     plan.backupDrivers = backupDriverIds;
     plan.assignedAt = new Date();
@@ -105,15 +111,19 @@ const setSubscriptionDayCover = asyncHandler(async (req, res) => {
     guard(req);
     const { date, driverId } = req.body || {};
     if (!isDateString(date)) throw new apiError(400, 'date must be YYYY-MM-DD');
+    if (date < nepalDate()) throw new apiError(400, 'That day has passed');
     const driver = await Driver.findById(driverId);
     if (!driver || driver.status !== 'approved') throw new apiError(400, 'Pick an approved driver');
 
     const plan = await Subscription.findById(req.params.id);
     if (!plan) throw new apiError(404, 'Subscription not found');
     const existing = plan.dayCovers.find((c) => c.date === date);
+    const offDriver = existing?.offDriver || plan.primaryDriver;
+    if (!offDriver) throw new apiError(400, 'Assign a main driver to this plan first');
+    if (String(offDriver) === String(driver._id)) throw new apiError(400, 'Pick a driver other than the one who is off');
     plan.dayCovers = [
         ...plan.dayCovers.filter((c) => c.date !== date),
-        { date, offDriver: existing?.offDriver || plan.primaryDriver, coverDriver: driver._id, reason: existing?.reason || 'other' },
+        { date, offDriver, coverDriver: driver._id, reason: existing?.reason || 'other' },
     ];
     await plan.save();
     await notifyDriver(driver._id, 'You are covering a monthly ride', `${date}: ${plan.pickup.address} to ${plan.dropoff.address} at ${plan.pickupTime || 'the usual time'}.`, plan._id);
