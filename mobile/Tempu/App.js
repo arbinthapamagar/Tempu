@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { useFonts, BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold } from '@expo-google-fonts/bricolage-grotesque';
 import {
@@ -27,7 +27,6 @@ import ForgotPasswordScreen from './screens/ForgotPasswordScreen';
 import OtpScreen from './screens/OtpScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import RegisterScreen from './screens/RegisterScreen';
-import RoleSelectScreen from './screens/RoleSelectScreen';
 import SubscriptionScreen from './screens/SubscriptionScreen';
 import SupportScreen from './screens/SupportScreen';
 import TripsScreen from './screens/TripsScreen';
@@ -49,14 +48,13 @@ const TAB_TITLES = {
   account: 'Account',
 };
 
-// authScreen values:
-// 'role-select' | 'login' | 'register' | 'otp' - unauthenticated
-// 'driver-vehicle' | 'driver-pending'          - authenticated, driver onboarding
+// authScreen values (signed out): 'login' | 'register' | 'otp' | 'forgot' | 'contact'
+// Like inDrive: everyone signs in as a passenger; "Driver mode" in the menu
+// starts driver registration for people who aren't drivers yet.
 function AppShell() {
   const { user, loading } = useAuth();
-  const [authScreen, setAuthScreen] = useState('role-select');
+  const [authScreen, setAuthScreen] = useState('login');
   const [forgotPhone, setForgotPhone] = useState(''); // carried from Login
-  const [role, setRole] = useState('passenger'); // 'passenger' | 'driver'
   const [pendingPhone, setPendingPhone] = useState('');
   const [tab, setTab] = useState('home');
   const [subInitialTab, setSubInitialTab] = useState('active'); // which subscription tab to open on
@@ -65,7 +63,9 @@ function AppShell() {
   const [homeStep, setHomeStep] = useState('home');
   const [overlay, setOverlay] = useState(null);
   const [mode, setModeState] = useState('passenger'); // 'passenger' | 'driver'
-  const [driverApproved, setDriverApproved] = useState(false);
+  // null = not loaded yet, 'none' = not a driver, else the driver profile
+  // status: 'pending' | 'approved' | 'rejected' | 'suspended'.
+  const [driverStatus, setDriverStatus] = useState(null);
 
   // Restore last-used mode across restarts
   useEffect(() => {
@@ -76,17 +76,23 @@ function AppShell() {
 
   // The /users/profile payload doesn't always embed the driver profile, so
   // fetch the driver record directly to know if the user may enter driver mode.
+  const loadDriverStatus = useCallback(async () => {
+    try {
+      const res = await userApi.getMyDriverProfile();
+      const dp = res.data?.driver || res.data;
+      const st = dp?.status || 'none';
+      setDriverStatus(st);
+      return st;
+    } catch {
+      setDriverStatus('none'); // 404 = no driver profile yet
+      return 'none';
+    }
+  }, []);
+
   useEffect(() => {
-    if (!user) { setDriverApproved(false); return; }
-    let cancelled = false;
-    userApi.getMyDriverProfile()
-      .then((res) => {
-        const dp = res.data?.driver || res.data;
-        if (!cancelled) setDriverApproved(dp?.status === 'approved');
-      })
-      .catch(() => { if (!cancelled) setDriverApproved(false); });
-    return () => { cancelled = true; };
-  }, [user]);
+    if (!user) { setDriverStatus(null); return; }
+    loadDriverStatus();
+  }, [user?._id, loadDriverStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setMode = (m) => {
     setModeState(m);
@@ -96,7 +102,7 @@ function AppShell() {
   // Only let a user enter driver mode if their driver profile is approved.
   // Trust either the embedded profile or the directly-fetched driver record.
   const approvedDriver =
-    user?.driverProfile?.status === 'approved' || driverApproved;
+    user?.driverProfile?.status === 'approved' || driverStatus === 'approved';
   const effectiveMode = mode === 'driver' && approvedDriver ? 'driver' : 'passenger';
 
   // Do NOT force approved drivers into driver mode on login. The last-used mode
@@ -104,31 +110,30 @@ function AppShell() {
   // driver who switched to passenger mode and logged out reopens in passenger
   // mode. Drivers switch to driver mode manually from the Account screen.
 
-  // After OTP verification the user becomes set in context.
-  // If they chose the driver role, transition to vehicle details form.
+  // Whenever the session ends (sign-out anywhere, or a dead refresh token),
+  // land on the login screen with nothing left open.
   useEffect(() => {
-    if (user && role === 'driver' && authScreen === 'otp') {
-      setAuthScreen('driver-vehicle');
-    }
-  }, [user, role, authScreen]);
-
-  // Whenever the session ends — sign-out from any screen (e.g. the driver
-  // pending screen calls logout() directly) or a dead refresh token — land on
-  // role select. Without this a stale 'driver-pending' authScreen rendered an
-  // empty screen for a signed-out user.
-  useEffect(() => {
-    if (!user && (authScreen === 'driver-vehicle' || authScreen === 'driver-pending')) {
-      setAuthScreen('role-select');
+    if (!user) {
       setOverlay(null);
+      if (!['login', 'register', 'otp', 'forgot', 'contact'].includes(authScreen)) setAuthScreen('login');
     }
   }, [user, authScreen]);
 
-  // Reset to home tab on passenger login. Keyed on the user's id, not the
-  // object: refreshUser() (e.g. after saving a place) hands back a new object
-  // for the same person and must not yank them off the screen they're on.
+  // Reset to home tab on login. Keyed on the user's id, not the object:
+  // refreshUser() (e.g. after saving a place) hands back a new object for the
+  // same person and must not yank them off the screen they're on.
   useEffect(() => {
-    if (user && role === 'passenger') setTab('home');
-  }, [user?._id, role]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (user) setTab('home');
+  }, [user?._id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Driver mode" from the menu or Account, inDrive style: approved drivers
+  // switch straight over; everyone else registers or sees where their
+  // application stands. Status is re-read so a fresh approval works at once.
+  const openDriverMode = useCallback(async () => {
+    const st = await loadDriverStatus();
+    if (st === 'approved') { setMode('driver'); return; }
+    setOverlay(st === 'none' ? 'become-driver' : 'driver-status');
+  }, [loadDriverStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Android hardware back. Walk back through our own screens instead of letting
   // the OS drop the user straight out of the app; only a second press on a root
@@ -147,12 +152,9 @@ function AppShell() {
   useBackHandler(() => {
     if (!user) {
       if (authScreen === 'otp') { setAuthScreen('register'); return true; }
-      if (authScreen === 'forgot') { setAuthScreen('login'); return true; }
-      if (authScreen !== 'role-select') { setAuthScreen('role-select'); return true; }
+      if (authScreen !== 'login') { setAuthScreen('login'); return true; }
       return confirmExit();
     }
-    if (authScreen === 'driver-vehicle') { setAuthScreen('otp'); return true; }
-    if (authScreen === 'driver-pending') return confirmExit();
     if (effectiveMode === 'driver') return confirmExit(); // DriverShell handled its own first
     if (menuOpen) { setMenuOpen(false); return true; }
     if (overlay) { setOverlay(null); return true; }
@@ -168,46 +170,15 @@ function AppShell() {
     );
   }
 
-  // Driver onboarding (user is logged in but completing driver setup)
-  if (user && authScreen === 'driver-vehicle') {
-    return (
-      <SafeAreaView style={styles.root}>
-        <StatusBar barStyle={STATUS_BAR_STYLE} backgroundColor={colors.background} />
-        <DriverVehicleScreen
-          onSuccess={() => setAuthScreen('driver-pending')}
-          onBack={() => setAuthScreen('otp')}
-        />
-      </SafeAreaView>
-    );
-  }
-
-  if (user && authScreen === 'driver-pending') {
-    return (
-      <SafeAreaView style={styles.root}>
-        <StatusBar barStyle={STATUS_BAR_STYLE} backgroundColor={colors.background} />
-        <DriverPendingScreen />
-      </SafeAreaView>
-    );
-  }
-
   // Not authenticated
   if (!user) {
     return (
       <SafeAreaView style={styles.root}>
         <StatusBar barStyle={STATUS_BAR_STYLE} backgroundColor={colors.background} />
 
-        {authScreen === 'role-select' && (
-          <RoleSelectScreen
-            onPassenger={() => { setRole('passenger'); setAuthScreen('register'); }}
-            onDriver={() => { setRole('driver'); setAuthScreen('register'); }}
-            onSignIn={() => setAuthScreen('login')}
-            onContact={() => setAuthScreen('contact')}
-          />
-        )}
-
         {authScreen === 'login' && (
           <LoginScreen
-            onGoToRegister={() => setAuthScreen('role-select')}
+            onGoToRegister={() => setAuthScreen('register')}
             onContact={() => setAuthScreen('contact')}
             onForgot={(phone) => { setForgotPhone(phone || ''); setAuthScreen('forgot'); }}
           />
@@ -222,12 +193,12 @@ function AppShell() {
         )}
 
         {authScreen === 'contact' && (
-          <ContactSupportScreen onBack={() => setAuthScreen('role-select')} />
+          <ContactSupportScreen onBack={() => setAuthScreen('login')} />
         )}
 
         {authScreen === 'register' && (
           <RegisterScreen
-            onBack={() => setAuthScreen('role-select')}
+            onBack={() => setAuthScreen('login')}
             onGoToLogin={() => setAuthScreen('login')}
             onRegistered={(phone) => {
               setPendingPhone(phone);
@@ -240,8 +211,7 @@ function AppShell() {
           <OtpScreen
             phone={pendingPhone}
             onSuccess={() => {
-              // For passengers, AuthContext sets user → this branch re-renders to passenger app.
-              // For drivers, the useEffect above catches user being set and moves to driver-vehicle.
+              // AuthContext sets the user, which re-renders into the passenger app.
             }}
             onBack={() => setAuthScreen('register')}
           />
@@ -253,8 +223,7 @@ function AppShell() {
   const signOut = async () => {
     setOverlay(null);
     setTab('home');
-    setAuthScreen('role-select');
-    setRole('passenger');
+    setAuthScreen('login');
     // Keep the last-used mode (driver/passenger) so re-login reopens in it.
   };
 
@@ -279,6 +248,21 @@ function AppShell() {
 
       {overlay === 'subscription' && (
         <SubscriptionScreen onBack={() => setOverlay(null)} />
+      )}
+
+      {/* Become a driver: the vehicle and licence form, then the review screen. */}
+      {overlay === 'become-driver' && (
+        <DriverVehicleScreen
+          onBack={() => setOverlay(null)}
+          onSuccess={async () => { await loadDriverStatus(); setOverlay('driver-status'); }}
+        />
+      )}
+      {overlay === 'driver-status' && (
+        <DriverPendingScreen
+          status={driverStatus || 'pending'}
+          onBack={() => setOverlay(null)}
+          onContact={() => { setOverlay(null); setTab('support'); }}
+        />
       )}
 
       {!overlay && (
@@ -324,7 +308,8 @@ function AppShell() {
                 onInitialModalShown={() => setAccountModal(null)}
                 onSignOut={signOut}
                 onOpenSubscription={() => { setSubInitialTab('active'); setTab('subscribe'); }}
-                onSwitchToDriver={() => setMode('driver')}
+                driverStatus={driverStatus}
+                onSwitchToDriver={openDriverMode}
               />
             )}
           </View>
@@ -333,8 +318,8 @@ function AppShell() {
             onClose={() => setMenuOpen(false)}
             active={tab}
             onChange={(t) => { if (t === 'subscribe') setSubInitialTab('active'); setTab(t); }}
-            isDriver={approvedDriver}
-            onSwitchToDriver={() => setMode('driver')}
+            driverStatus={driverStatus}
+            onSwitchToDriver={openDriverMode}
             switchLocked={homeStep === 'active'}
           />
         </View>

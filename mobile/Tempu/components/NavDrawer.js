@@ -40,7 +40,17 @@ const PANEL_W = Math.min(320, Math.round(Dimensions.get('window').width * 0.82))
  * button lives in the top bar (see TopBar); this owns the overlay + open/close
  * animation. `open` drives it; the panel animates out before unmounting.
  */
-export default function NavDrawer({ open, onClose, active, onChange, isDriver = false, onSwitchToDriver, switchLocked = false }) {
+// Driver mode row text by driver status (inDrive style: always there).
+const DRIVER_ROW = {
+  approved: { title: 'Driver mode', sub: null },
+  pending: { title: 'Driver mode', sub: 'Application in review' },
+  rejected: { title: 'Driver mode', sub: 'Application not approved' },
+  suspended: { title: 'Driver mode', sub: 'Driver account paused' },
+  none: { title: 'Become a driver', sub: 'Earn with your own vehicle' },
+};
+
+export default function NavDrawer({ open, onClose, active, onChange, driverStatus = null, onSwitchToDriver, switchLocked = false }) {
+  const row = DRIVER_ROW[driverStatus] || DRIVER_ROW.none;
   const items = NAV;
   const { user } = useAuth();
   const initials = (user?.name || '?').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
@@ -119,9 +129,9 @@ export default function NavDrawer({ open, onClose, active, onChange, isDriver = 
           })}
         </View>
 
-        {/* Approved drivers can jump to driving mode from here, not only
-            from Account. Not mid-ride: finish the trip first. */}
-        {isDriver && onSwitchToDriver ? (
+        {/* Driver mode for everyone: approved drivers switch, others register
+            or see their application. Not mid-ride: finish the trip first. */}
+        {onSwitchToDriver ? (
           <Pressable
             style={[styles.switchRow, switchLocked && styles.switchRowLocked]}
             onPress={() => {
@@ -132,10 +142,11 @@ export default function NavDrawer({ open, onClose, active, onChange, isDriver = 
             accessibilityRole="button"
             accessibilityState={{ disabled: switchLocked }}
           >
-            <Ionicons name="swap-horizontal" size={20} color={colors.text} />
+            <Ionicons name={driverStatus === 'approved' ? 'swap-horizontal' : 'car-outline'} size={20} color={colors.text} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.switchTitle}>Switch to driver mode</Text>
-              {switchLocked ? <Text style={styles.switchSub}>Finish your ride first</Text> : null}
+              <Text style={styles.switchTitle}>{row.title}</Text>
+              {switchLocked ? <Text style={styles.switchSub}>Finish your ride first</Text>
+                : row.sub ? <Text style={styles.switchSub}>{row.sub}</Text> : null}
             </View>
           </Pressable>
         ) : null}
