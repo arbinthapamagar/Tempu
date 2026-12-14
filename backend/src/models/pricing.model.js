@@ -91,7 +91,29 @@ const pricingSchema = new mongoose.Schema(
       multiplier: { type: Number, default: 1 },           // 1.0 - 3.0
       label: { type: String, default: 'Normal' },
       applyToAllCities: { type: Boolean, default: true },
+      // Rain/event boost ends by itself at this time (null = until turned off).
+      until: { type: Date, default: null },
     },
+
+    // Night rate for every ride, automatic. Replaces the time-slot rate
+    // during these hours (so night isn't charged twice).
+    night: {
+      enabled: { type: Boolean, default: true },
+      startHour: { type: Number, default: 20 }, // 0-23, wraps past midnight
+      endHour: { type: Number, default: 6 },
+      multiplier: { type: Number, default: 1.3 },
+    },
+
+    // Demand zones (more requests than free drivers nearby).
+    demand: {
+      busyExtra: { type: Number, default: 2 },        // requests over drivers
+      busyMultiplier: { type: Number, default: 1.5 },
+      massiveExtra: { type: Number, default: 5 },
+      massiveMultiplier: { type: Number, default: 2 },
+    },
+
+    // Cap on night x weather x demand together, so they can't stack wildly.
+    maxCombinedMultiplier: { type: Number, default: 3 },
 
     // Time-based pricing slots
     timeSlots: { type: [timeSlotSchema], default: [] },
@@ -113,6 +135,11 @@ const pricingSchema = new mongoose.Schema(
       introAbove: { type: Number, default: 10 },  // rides 1..introRides, fare >= threshold
       laterBelow: { type: Number, default: 3 },   // after introRides, fare < threshold
       laterAbove: { type: Number, default: 6 },   // after introRides, fare >= threshold
+      // Tempu's cut of each fare, taken from the driver's top-up balance.
+      // When set (> 0) it replaces the flat amounts above.
+      percent: { type: Number, default: 5 },
+      // Drivers need at least this much top-up to go online.
+      minBalance: { type: Number, default: 50 },
     },
 
     // Per-vehicle global defaults
@@ -162,7 +189,10 @@ export function defaultPricing() {
       { name: 'Late Night', startHour: 23, endHour: 5, multiplier: 1.5 },
     ],
     longDistanceDiscount: { enabled: false, percent: 10, thresholdKm: 10 },
-    driverFee: { threshold: 80, introRides: 10, introBelow: 5, introAbove: 10, laterBelow: 3, laterAbove: 6 },
+    driverFee: { threshold: 80, introRides: 10, introBelow: 5, introAbove: 10, laterBelow: 3, laterAbove: 6, percent: 5, minBalance: 50 },
+    night: { enabled: true, startHour: 20, endHour: 6, multiplier: 1.3 },
+    demand: { busyExtra: 2, busyMultiplier: 1.5, massiveExtra: 5, massiveMultiplier: 2 },
+    maxCombinedMultiplier: 3,
     vehicles: {
       tuktuk: { efficiency: 12, maintenancePerKm: 2, baseFare: 30 },
       scooter: { efficiency: 35, maintenancePerKm: 1, baseFare: 20 },
