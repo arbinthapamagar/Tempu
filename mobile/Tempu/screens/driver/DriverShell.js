@@ -11,6 +11,7 @@ import DriverEarnings from './DriverEarnings';
 import DriverHome from './DriverHome';
 import useDriverFlow from './useDriverFlow';
 import DemandScreen from './DemandScreen';
+import MonthlyRides from './MonthlyRides';
 import useBackHandler, { BACK_DEPTH } from '../../utils/useBackHandler';
 import { sendShortcut } from '../../utils/sendShortcut';
 import { fonts } from '../../theme/type';
@@ -50,7 +51,7 @@ function DriverTabBar({ active, onChange, locked }) {
 
 // Always-visible driver status strip: shows they're in driving mode + total
 // trips, with support and notifications reachable from the top-right anywhere.
-function DriverTopBar({ online, totalRides, unread, onNotifications, onSos, onSwitchToPassenger, switchLocked }) {
+function DriverTopBar({ online, totalRides, unread, onNotifications, onSos, onSwitchToPassenger, switchLocked, onMonthly }) {
   return (
     <View style={styles.topbar}>
       <View style={styles.topbarLeft}>
@@ -61,6 +62,13 @@ function DriverTopBar({ online, totalRides, unread, onNotifications, onSos, onSw
         )}
       </View>
       <View style={styles.topbarRight}>
+        {onMonthly ? (
+          // Monthly plan rides, Tempu drivers only.
+          <Pressable style={styles.switchBtn} onPress={onMonthly} hitSlop={8} accessibilityLabel="Monthly rides">
+            <Ionicons name="calendar" size={14} color={colors.text} />
+            <Text style={styles.switchText}>Monthly</Text>
+          </Pressable>
+        ) : null}
         {onSwitchToPassenger ? (
           // Ride as a passenger without digging into Account. Locked mid-trip.
           <Pressable
@@ -194,7 +202,7 @@ function OverlayHeader({ title, onBack }) {
  */
 export default function DriverShell({ initialOnline, onSwitchToPassenger, onSignOut }) {
   const [tab, setTab] = useState('home');
-  const [overlay, setOverlay] = useState(null); // 'support' | 'notifications' | null
+  const [overlay, setOverlay] = useState(null); // 'notifications' | 'monthly' | null
   const [totalRides, setTotalRides] = useState(null);
   const [unread, setUnread] = useState(0);
   const [vehicleType, setVehicleType] = useState(null);
@@ -266,6 +274,15 @@ export default function DriverShell({ initialOnline, onSwitchToPassenger, onSign
     );
   }
 
+  if (overlay === 'monthly') {
+    return (
+      <View style={styles.root}>
+        <OverlayHeader title="Monthly rides" onBack={() => setOverlay(null)} />
+        <View style={styles.body}><MonthlyRides /></View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.root}>
       {/* Support has its own header; every other tab gets the driving-mode strip. */}
@@ -278,6 +295,7 @@ export default function DriverShell({ initialOnline, onSwitchToPassenger, onSign
           onSos={() => setSosOpen(true)}
           onSwitchToPassenger={onSwitchToPassenger}
           switchLocked={drivingLocked}
+          onMonthly={vehicleType === 'tuktuk' && !drivingLocked ? () => setOverlay('monthly') : null}
         />
       )}
       <View style={styles.body}>
