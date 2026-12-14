@@ -31,6 +31,7 @@ import DriverTripMap from './DriverTripMap';
 import { DemandHint } from './DemandScreen';
 import LevelBadge from '../../components/LevelBadge';
 import { kmLabel, perKmLabel } from '../../utils/distance';
+import { DEFAULT_MIN_TOPUP, feePct, rs, rsPerKm, tempuFee, youKeep } from '../../utils/fee';
 
 function money(n) {
   return `Rs ${Number(n || 0).toLocaleString()}`;
@@ -44,10 +45,16 @@ export function quickOffers(offered) {
 }
 
 // A single ride request card: tap a price to send the bid right away.
-function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
+function RequestCard({ trip, alreadyBid, onBid, onQuickBid, feeInfo, onTopup }) {
   const [sending, setSending] = useState(null);
   const [sent, setSent] = useState(null);
   const offers = quickOffers(trip.offeredPrice);
+  // Tempu's cut comes from the top-up; per km is on what the driver keeps.
+  const pct = feePct(feeInfo);
+  const keep = (a) => youKeep(a, pct);
+  const balance = feeInfo ? Number(feeInfo.topupBalance || 0) : null;
+  const canAfford = (a) => balance == null || balance >= tempuFee(a, pct);
+  const blocked = !canAfford(offers[0]);
   const tripKm = Number(trip.tripKm || trip.distance) || null;
   const pickupKm = trip.pickupKm != null ? Number(trip.pickupKm) : null;
   // What the driver really earns per km: the price over everything they
@@ -77,10 +84,10 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={styles.offered}>{money(trip.offeredPrice)}</Text>
           {drivenKm ? (
-            <Text style={styles.earnPerKm}>{perKmLabel(trip.offeredPrice, drivenKm)} for you</Text>
+            <Text style={styles.earnPerKm}>{perKmLabel(keep(trip.offeredPrice), drivenKm)} for you</Text>
           ) : null}
           {tripKm && pickupKm ? (
-            <Text style={styles.perKmText}>{perKmLabel(trip.offeredPrice, tripKm)} ride only</Text>
+            <Text style={styles.perKmText}>{perKmLabel(keep(trip.offeredPrice), tripKm)} ride only</Text>
           ) : null}
         </View>
       </View>
@@ -105,6 +112,11 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
           </View>
         ) : null}
       </View>
+      {pct > 0 ? (
+        <Text style={styles.feeLine}>
+          Tempu fee {pct}%: {rs(tempuFee(trip.offeredPrice, pct))} · you keep {rs(keep(trip.offeredPrice))}
+        </Text>
+      ) : null}
       <View style={styles.route}>
         <View style={styles.routeRow}>
           <View style={[styles.dot, { backgroundColor: colors.primary }]} />
@@ -126,6 +138,15 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
             </Text>
           </View>
         </View>
+      ) : blocked ? (
+        <View style={styles.cardFoot}>
+          <Text style={styles.topupNeed}>Top up to bid. This fare needs {rs(tempuFee(offers[0], pct))} in your top-up.</Text>
+          {onTopup ? (
+            <Pressable onPress={onTopup} hitSlop={6} accessibilityRole="button">
+              <Text style={styles.topupLink}>Top up</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : (
         <>
           <Pressable
@@ -137,7 +158,7 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
             <Text style={styles.acceptPriceText}>
               {sending === offers[0]
                 ? 'Sending…'
-                : `Accept for ${money(offers[0])}${drivenKm ? ` · ${perKmLabel(offers[0], drivenKm)} for you` : ''}`}
+                : `Accept for ${money(offers[0])}${drivenKm ? ` · ${perKmLabel(keep(offers[0]), drivenKm)} for you` : ''}`}
             </Text>
           </Pressable>
           <Text style={styles.offerLabel}>Or offer your price</Text>
@@ -145,16 +166,16 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
             {offers.slice(1).map((a) => (
               <Pressable
                 key={a}
-                style={[styles.offerChip, sending === a && styles.offerChipOn]}
+                style={[styles.offerChip, sending === a && styles.offerChipOn, !canAfford(a) && { opacity: 0.4 }]}
                 onPress={() => send(a)}
-                disabled={!!sending}
+                disabled={!!sending || !canAfford(a)}
                 accessibilityRole="button"
                 accessibilityLabel={`Offer Rs ${a}`}
               >
                 <Text style={[styles.offerChipText, sending === a && { color: '#fff' }]}>{a}</Text>
                 {drivenKm ? (
                   <Text style={[styles.offerChipSub, sending === a && { color: '#fff' }]}>
-                    {perKmLabel(a, drivenKm).replace('Rs ', '')}
+                    {perKmLabel(keep(a), drivenKm).replace('Rs ', '')}
                   </Text>
                 ) : null}
               </Pressable>
@@ -173,7 +194,7 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
 }
 
 // Bid entry modal
-function BidModal({ trip, onClose, onSubmit }) {
+function BidModal({ trip, onClose, onSubmit, feeInfo }) {
   const [amount, setAmount] = useState(String(trip?.offeredPrice ?? ''));
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -217,6 +238,11 @@ function BidModal({ trip, onClose, onSubmit }) {
             autoFocus
           />
         </View>
+        {feePct(feeInfo) > 0 && Number(amount) > 0 ? (
+          <Text style={styles.feeLine}>
+            Tempu fee {feePct(feeInfo)}%: {rs(tempuFee(amount, feePct(feeInfo)))} · you keep {rs(youKeep(amount, feePct(feeInfo)))}
+          </Text>
+        ) : null}
         <TextInput
           style={styles.msgInput}
           value={message}
@@ -251,8 +277,14 @@ const WATCH_BANNER = {
 };
 
 // Active trip: drive it to completion
-function ActiveTrip({ trip, coords, advancing, onAdvance, onFinish, onNavigate, onCancel, watchEvent, watchMode, atDropoff }) {
+function ActiveTrip({ trip, coords, advancing, onAdvance, onFinish, onNavigate, onCancel, watchEvent, watchMode, atDropoff, feeInfo }) {
   const completed = trip.status === 'completed';
+  const fare = trip.finalPrice || trip.offeredPrice;
+  const pct = feePct(feeInfo);
+  // After completion the server's numbers win; before it, estimate.
+  const fee = trip.platformFee != null ? Number(trip.platformFee) : tempuFee(fare, pct);
+  const kept = trip.driverNet != null ? Number(trip.driverNet) : Number(fare || 0) - fee;
+  const drivenKm = Number(trip.distance) > 0 ? Number(trip.distance) + Number(trip.driverToPickupKm || 0) : null;
   const phone = trip.userId?.phone;
   const step = tripStep(trip);
   const banner = !completed && WATCH_BANNER[atDropoff ? 'nearDropoff' : watchEvent];
@@ -290,7 +322,10 @@ function ActiveTrip({ trip, coords, advancing, onAdvance, onFinish, onNavigate, 
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.riderName}>{trip.userId?.name || 'Rider'}</Text>
-          <Text style={styles.fare}>{money(trip.finalPrice || trip.offeredPrice)}</Text>
+          <Text style={styles.fare}>{money(fare)}</Text>
+          {fee > 0 ? (
+            <Text style={styles.fare}>Tempu fee {rs(fee)} from your top-up · you keep {rs(kept)}</Text>
+          ) : null}
           {/* A wallet trip is charged in-app: the driver must not also take cash. */}
           <Text style={[styles.payNote, trip.paymentMethod === 'wallet' && styles.payNoteWallet]}>
             {trip.paymentMethod === 'wallet' ? 'Paid in app. Don\'t collect cash.' : 'Collect cash from the rider'}
@@ -339,8 +374,11 @@ function ActiveTrip({ trip, coords, advancing, onAdvance, onFinish, onNavigate, 
       {completed ? (
         <View style={styles.doneBox}>
           <Ionicons name="checkmark-circle" size={48} color={colors.primary} />
-          <Text style={styles.doneTitle}>You earned {money(trip.finalPrice || trip.offeredPrice)}</Text>
-          <Text style={styles.doneSub}>Platform fee is deducted automatically.</Text>
+          <Text style={styles.doneTitle}>You keep {rs(kept)}</Text>
+          <Text style={styles.doneSub}>
+            Fare {rs(fare)} · Tempu fee {rs(fee)} taken from your top-up
+            {drivenKm ? `\n${kmLabel(drivenKm)} driven · ${rsPerKm(kept / drivenKm)}` : ''}
+          </Text>
           <View style={{ alignSelf: 'stretch' }}>
             <TripRating
               title="Rate the rider"
@@ -457,7 +495,25 @@ const VEHICLE_LABELS = {
   comfort: 'Comfort',
 };
 
-export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOpenDemand }) {
+// Shown when the top-up is below the minimum: drivers must top up to ride.
+function TopupBanner({ feeInfo, onTopup }) {
+  const pct = feePct(feeInfo);
+  const min = Number(feeInfo?.minBalance ?? DEFAULT_MIN_TOPUP);
+  return (
+    <View style={styles.topupCard}>
+      <Ionicons name="wallet-outline" size={20} color={colors.danger} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.blockTitle}>Top-up low: {rs(feeInfo?.topupBalance)}</Text>
+        <Text style={styles.blockSub}>
+          Keep at least {rs(min)} to ride.{pct > 0 ? ` Tempu takes ${pct}% of each fare from your top-up.` : ''}
+        </Text>
+      </View>
+      {onTopup ? <Button label="Top up" size="sm" onPress={onTopup} /> : null}
+    </View>
+  );
+}
+
+export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOpenDemand, onTopup }) {
   const { user } = useAuth();
   const [bidTrip, setBidTrip] = useState(null);
   // Only resolve an image once the vehicle type has loaded — avoids briefly
@@ -474,6 +530,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOp
     loadingTrips,
     bidTripIds,
     error,
+    feeInfo,
     placeBid,
     activeTrip,
     advancing,
@@ -523,6 +580,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOp
     const id = setInterval(() => setTick((n) => n + 1), 30000);
     return () => { alive = false; clearInterval(id); };
   }, [online, activeTrip]);
+  const lowTopup = !!feeInfo && Number(feeInfo.topupBalance || 0) < Number(feeInfo.minBalance ?? DEFAULT_MIN_TOPUP);
   const blockMins = blockedUntil ? Math.ceil((new Date(blockedUntil).getTime() - Date.now()) / 60000) : 0;
 
   // Driving an active trip takes over the whole screen
@@ -568,6 +626,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOp
           watchEvent={watchEvent}
           watchMode={watchMode}
           atDropoff={atDropoff}
+          feeInfo={feeInfo}
         />
       </View>
     );
@@ -626,6 +685,8 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOp
                   </Text>
                 </View>
               </View>
+            ) : lowTopup ? (
+              <TopupBanner feeInfo={feeInfo} onTopup={onTopup} />
             ) : (
               <SlideToGoOnline
                 onConfirm={onSlideConfirm}
@@ -641,6 +702,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOp
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         >
           {error ? <Text style={styles.error}>{error}</Text> : null}
+          {lowTopup ? <TopupBanner feeInfo={feeInfo} onTopup={onTopup} /> : null}
           {onOpenDemand ? <DemandHint onPress={onOpenDemand} /> : null}
           <Text style={styles.sectionTitle}>
             Ride requests {nearbyTrips.length ? `(${nearbyTrips.length})` : ''}
@@ -662,6 +724,8 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOp
                 alreadyBid={bidTripIds.includes(trip._id)}
                 onBid={setBidTrip}
                 onQuickBid={(id, amount) => placeBid(id, amount, null)}
+                feeInfo={feeInfo}
+                onTopup={onTopup}
               />
             ))
           )}
@@ -673,6 +737,7 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOp
           trip={bidTrip}
           onClose={() => setBidTrip(null)}
           onSubmit={placeBid}
+          feeInfo={feeInfo}
         />
       )}
     </View>
@@ -861,6 +926,15 @@ const styles = StyleSheet.create({
   offerChipText: { ...type.bodyBold, color: colors.text },
   offerChipSub: { ...type.caption, fontSize: 11, color: colors.textMuted },
   perKmText: { ...type.caption, color: colors.textMuted },
+  feeLine: { ...type.caption, color: colors.textMuted, marginTop: spacing.sm },
+  topupNeed: { ...type.caption, color: colors.danger, flex: 1 },
+  topupLink: { ...type.bodyBold, color: colors.primary },
+  topupCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    alignSelf: 'stretch', marginBottom: spacing.md,
+    padding: 14, borderRadius: 14,
+    backgroundColor: '#fdecec',
+  },
   earnPerKm: { ...type.caption, fontFamily: fonts.bodyBold, color: colors.text },
   distRow: {
     flexDirection: 'row',

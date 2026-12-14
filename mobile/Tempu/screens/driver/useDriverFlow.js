@@ -54,6 +54,8 @@ export default function useDriverFlow(initialOnline = false) {
   const [loadingTrips, setLoadingTrips] = useState(false);
   const [bidTripIds, setBidTripIds] = useState([]); // trips I've already bid on
   const [error, setError] = useState('');
+  // Top-up balance and Tempu fee settings: { topupBalance, feePercent, minBalance }
+  const [feeInfo, setFeeInfo] = useState(null);
 
   const [activeTripId, setActiveTripId] = useState(null);
   const [activeTrip, setActiveTrip] = useState(null);
@@ -127,8 +129,32 @@ export default function useDriverFlow(initialOnline = false) {
     };
   }, [online]);
 
+  const refreshFee = useCallback(async () => {
+    try {
+      const r = await userApi.getMyEarnings();
+      if (r?.data) {
+        setFeeInfo({
+          topupBalance: Number(r.data.topupBalance || 0),
+          feePercent: r.data.feePercent,
+          minBalance: r.data.minBalance,
+        });
+      }
+    } catch {
+      // keep last known
+    }
+  }, []);
+
+  // Load on start, after each trip, and every 30 s while online.
+  useEffect(() => {
+    refreshFee();
+    if (!online) return undefined;
+    const id = setInterval(refreshFee, 30000);
+    return () => clearInterval(id);
+  }, [refreshFee, online, activeTripId]);
+
   // Manual refresh (pull-to-refresh) of the nearby-trips list.
   const refreshNearby = useCallback(async () => {
+    refreshFee();
     const c = coordsRef.current;
     if (!c) return;
     setLoadingTrips(true);
@@ -235,16 +261,22 @@ export default function useDriverFlow(initialOnline = false) {
       setOnline(val);
     } catch (err) {
       setError(err.message || 'Could not update status.');
+      refreshFee();
       throw err;
     } finally {
       setTogglingOnline(false);
     }
-  }, []);
+  }, [refreshFee]);
 
   const placeBid = useCallback(async (tripId, amount, message) => {
-    await bidApi.create({ tripId, amount: Number(amount), message });
+    try {
+      await bidApi.create({ tripId, amount: Number(amount), message });
+    } catch (err) {
+      refreshFee();
+      throw err;
+    }
     setBidTripIds((prev) => (prev.includes(tripId) ? prev : [...prev, tripId]));
-  }, []);
+  }, [refreshFee]);
 
   // The PUT responses aren't populated: merge so rider name / phone stay.
   const mergeTrip = useCallback((data) => {
@@ -371,6 +403,8 @@ export default function useDriverFlow(initialOnline = false) {
     loadingTrips,
     bidTripIds,
     error,
+    feeInfo,
+    refreshFee,
     placeBid,
     activeTrip,
     advancing,

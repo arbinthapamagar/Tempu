@@ -36,7 +36,7 @@ const TYPE_LABELS = {
   subscription_payment: 'Subscription',
   wallet_topup: 'Wallet top up',
   wallet_withdrawal: 'Withdrawal',
-  platform_fee: 'Platform fee',
+  platform_fee: 'Tempu fee',
   refund: 'Refund',
 };
 

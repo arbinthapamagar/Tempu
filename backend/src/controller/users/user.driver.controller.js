@@ -17,6 +17,8 @@ import { driverCancelStanding } from '../../utils/standingService.js';
 import { levelFor } from '../../utils/levels.js';
 import mongoose from 'mongoose';
 import { blockMessage } from '../../utils/cancelPolicy.js';
+import { minTopup, topupBlockReason } from '../../utils/rideFee.js';
+import { loadDriverFee, feeInfo } from '../../utils/driverFeeConfig.js';
 
 
 const registerAsDriver = asyncHandler(async (req, res) => {
@@ -85,7 +87,8 @@ const getMyDriverProfile = asyncHandler(async (req, res) => {
         status: { $in: ['active', 'paused'] },
         $or: [{ primaryDriver: driver._id }, { backupDrivers: driver._id }],
     }));
-    return res.status(200).json(new apiResponse(200, { driver, documents, subscriptionDriver }, 'Driver profile fetched'));
+    const fee = feeInfo(await loadDriverFee(), driver.topupBalance);
+    return res.status(200).json(new apiResponse(200, { driver, documents, subscriptionDriver, fee }, 'Driver profile fetched'));
 });
 
 const updateDriverProfile = asyncHandler(async (req, res) => {
@@ -140,6 +143,10 @@ const goOnline = asyncHandler(async (req, res) => {
     if (driver.status !== 'approved') throw new apiError(403, `Driver account is ${driver.status}`);
     const standing = await driverCancelStanding(driver._id);
     if (standing.blocked) throw new apiError(403, blockMessage(standing, 'driver'));
+    // Drivers must keep a top-up to ride; Tempu's fee comes out of it.
+    const feeCfg = await loadDriverFee();
+    const short = topupBlockReason(driver.topupBalance, minTopup(feeCfg), feeCfg, 'online');
+    if (short) throw new apiError(402, short);
 
     driver.isOnline = true;
     driver.lastActiveAt = new Date();
@@ -258,9 +265,11 @@ const getNearbyTrips = asyncHandler(async (req, res) => {
 });
 
 const getMyEarnings = asyncHandler(async (req, res) => {
-    const driver = await Driver.findOne({ userId: req.user._id }).select('earnings walletBalance topupBalance totalRides rating totalRatings cancelledRides');
+    const driver = await Driver.findOne({ userId: req.user._id }).select('earnings walletBalance topupBalance totalRides rating totalRatings cancelledRides').lean();
     if (!driver) throw new apiError(404, 'Driver profile not found');
-    return res.status(200).json(new apiResponse(200, driver, 'Earnings fetched'));
+    // feePercent, minBalance and canGoOnline sit next to topupBalance.
+    const out = { ...driver, ...feeInfo(await loadDriverFee(), driver.topupBalance) };
+    return res.status(200).json(new apiResponse(200, out, 'Earnings fetched'));
 });
 
 // Earnings breakdown for the driver app: today / this-week / this-month totals
@@ -339,16 +348,87 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
         series.push({ date: key, amount: hit?.amount || 0, rides: hit?.rides || 0 });
     }
 
+    // Per-trip fee, take-home and km for completed trips in the range.
+    // Older trips may lack driverNet / km, so fall back where we can.
+    const tripMatch = { driverId: driver._id, status: 'completed', completedAt: { $gte: from, $lte: to } };
+    const tripFields = {
+        fare: { $ifNull: ['$finalPrice', '$offeredPrice'] },
+        fee: { $ifNull: ['$platformFee', 0] },
+        net: { $ifNull: ['$driverNet', { $subtract: [{ $ifNull: ['$finalPrice', '$offeredPrice'] }, { $ifNull: ['$platformFee', 0] }] }] },
+        // Km driven = to pickup + pickup to drop-off; unknown without the trip distance.
+        km: {
+            $cond: [
+                { $gt: [{ $ifNull: ['$distance', 0] }, 0] },
+                { $add: ['$distance', { $ifNull: ['$driverToPickupKm', 0] }] },
+                null,
+            ],
+        },
+    };
+    const [tripAgg] = await Trip.aggregate([
+        { $match: tripMatch },
+        { $project: tripFields },
+        {
+            $group: {
+                _id: null,
+                trips: { $sum: 1 },
+                fares: { $sum: '$fare' },
+                fees: { $sum: '$fee' },
+                net: { $sum: '$net' },
+                kmTrips: { $sum: { $cond: [{ $gt: ['$km', 0] }, 1, 0] } },
+                km: { $sum: { $cond: [{ $gt: ['$km', 0] }, '$km', 0] } },
+                netWithKm: { $sum: { $cond: [{ $gt: ['$km', 0] }, '$net', 0] } },
+            },
+        },
+    ]);
+    const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    const summary = {
+        trips: tripAgg?.trips || 0,
+        fares: r2(tripAgg?.fares),
+        feesPaid: r2(tripAgg?.fees),
+        net: r2(tripAgg?.net),
+        km: r2(tripAgg?.km),
+        kmTrips: tripAgg?.kmTrips || 0,
+        // Average take-home per km over trips with known km.
+        avgPerKm: tripAgg?.km > 0 ? r2(tripAgg.netWithKm / tripAgg.km) : null,
+    };
+
+    const recent = await Trip.aggregate([
+        { $match: tripMatch },
+        { $sort: { completedAt: -1 } },
+        { $limit: 30 },
+        {
+            $project: {
+                ...tripFields,
+                completedAt: 1,
+                paymentMethod: 1,
+                distance: 1,
+                driverToPickupKm: 1,
+                pickup: '$pickup.address',
+                dropoff: '$dropoff.address',
+            },
+        },
+    ]);
+    const trips = recent.map((t) => ({
+        ...t,
+        fare: r2(t.fare),
+        fee: r2(t.fee),
+        net: r2(t.net),
+        km: t.km > 0 ? r2(t.km) : null,
+        perKm: t.km > 0 ? r2(t.net / t.km) : null,
+    }));
+
     return res.status(200).json(
         new apiResponse(200, {
             totals,
             series,
+            summary,
+            trips,
             range: { from: from.toISOString(), to: to.toISOString() },
         }, 'Earnings breakdown')
     );
 });
 
-// Top up the prepaid fee balance the per-ride platform fee is deducted from.
+// Top up the prepaid balance Tempu's fee is taken from.
 // Standby payment: no real gateway yet — the amount is recorded and credited
 // immediately. Swap for a verified gateway callback when integrating eSewa/
 // Khalti/bank for real.

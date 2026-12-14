@@ -113,7 +113,9 @@ const tripSchema = new mongoose.Schema(
             enum: ['pending', 'paid', 'failed', 'refunded'],
             default: 'pending',
         },
-        platformFee: { type: Number, default: null }, // your 4-5%
+        platformFee: { type: Number, default: null }, // Tempu fee, taken from the driver's top-up
+        driverNet: { type: Number, default: null }, // finalPrice - platformFee
+        driverToPickupKm: { type: Number, default: null }, // straight line, driver to pickup at accept
 
         subscriptionId: {
             type: mongoose.Schema.Types.ObjectId,

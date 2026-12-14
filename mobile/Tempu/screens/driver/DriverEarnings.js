@@ -17,6 +17,8 @@ import { colors, radius, shadow, spacing, type } from '../../theme';
 import { formatDateInput } from '../../utils/dateInput';
 import { fonts } from '../../theme/type';
 import { PaymentMethodPicker, useGatewayTopup, usePaymentMethods } from '../../components/PaymentTopup';
+import { kmLabel } from '../../utils/distance';
+import { DEFAULT_MIN_TOPUP, feePct, rs, rsPerKm } from '../../utils/fee';
 
 function money(n) {
   const v = Number(n || 0);
@@ -49,7 +51,7 @@ const METHODS = [
 // Quick top-up amounts for the prepaid fee balance (Rs 100 is the default).
 const TOPUP_OPTIONS = [100, 200, 500, 1000];
 
-export default function DriverEarnings() {
+export default function DriverEarnings({ openTopup, onTopupOpened }) {
   const [stats, setStats] = useState(null);
   const [bids, setBids] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
@@ -126,10 +128,18 @@ export default function DriverEarnings() {
   const driverTopup = useGatewayTopup('driver', () => load());
 
   useEffect(() => { load(); }, [load]);
+  // Sent here from the Drive tab's "Top up" button.
+  useEffect(() => {
+    if (openTopup) { setShowTopup(true); onTopupOpened?.(); }
+  }, [openTopup, onTopupOpened]);
   useEffect(() => { loadBreakdown('7d'); }, [loadBreakdown]);
 
   const balance = Number(stats?.walletBalance || 0);
   const feeBalance = Number(stats?.topupBalance || 0);
+  const pct = feePct(stats);
+  const minTopup = Number(stats?.minBalance ?? DEFAULT_MIN_TOPUP);
+  const summary = breakdown.summary || null;
+  const recentTrips = breakdown.trips || [];
 
   const resetForm = () => {
     setAmount(''); setBankName(''); setAccountName(''); setAccountNumber(''); setWalletId('');
@@ -257,6 +267,33 @@ export default function DriverEarnings() {
 
         <EarningsChart series={breakdown.series || []} />
 
+        {/* Take-home per km and Tempu fees for the range above */}
+        {summary && summary.trips > 0 ? (
+          <View style={styles.statRow}>
+            <View style={styles.statBox}>
+              <Text style={styles.totalValue} numberOfLines={1} adjustsFontSizeToFit>
+                {summary.avgPerKm != null ? rsPerKm(summary.avgPerKm) : '-'}
+              </Text>
+              <Text style={styles.statLabel}>Average per km</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.totalValue} numberOfLines={1} adjustsFontSizeToFit>{rs(summary.net)}</Text>
+              <Text style={styles.statLabel}>You kept</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.totalValue} numberOfLines={1} adjustsFontSizeToFit>{rs(summary.feesPaid)}</Text>
+              <Text style={styles.statLabel}>Tempu fees</Text>
+            </View>
+          </View>
+        ) : null}
+        {summary && summary.trips > 0 ? (
+          <Text style={styles.summaryNote}>
+            {summary.trips} {summary.trips === 1 ? 'trip' : 'trips'} · fares {rs(summary.fares)}
+            {summary.km > 0 ? ` · ${kmLabel(summary.km)} driven` : ''}
+            {summary.kmTrips < summary.trips ? ` (per km from ${summary.kmTrips} trips with known km)` : ''}
+          </Text>
+        ) : null}
+
         {/* Withdrawable balance + cash out */}
 
         {/* Available balance + cash out */}
@@ -274,15 +311,17 @@ export default function DriverEarnings() {
           />
         </View>
 
-        {/* Prepaid fee balance — the per-ride platform fee is deducted from here */}
+        {/* Prepaid top-up — Tempu's fee on each fare is taken from here */}
         <View style={styles.balanceCard}>
           <View style={{ flex: 1 }}>
             <Text style={styles.balanceLabel}>Fee balance</Text>
             <Text style={[styles.balanceValue, feeBalance < 0 && { color: colors.danger }]}>{money(feeBalance)}</Text>
             <Text style={styles.feeHint}>
-              {feeBalance < 0
-                ? 'You owe platform fees. Top up to clear them.'
-                : 'Rs 5–10 per ride (Rs 3–6 after 10 rides) is deducted from here.'}
+              {feeBalance < minTopup
+                ? `Top up to ride. You need at least ${rs(minTopup)} to go online.`
+                : pct > 0
+                  ? `Tempu takes ${pct}% of each fare from here.`
+                  : 'Tempu takes a small fee per ride from here.'}
             </Text>
           </View>
           <Button label="Top up" size="sm" onPress={() => setShowTopup(true)} />
@@ -304,6 +343,30 @@ export default function DriverEarnings() {
             <Text style={styles.statLabel}>Cancelled</Text>
           </View>
         </View>
+
+        {/* Completed trips in the range: fare, fee, take-home, km */}
+        {recentTrips.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>Trips</Text>
+            {recentTrips.map((t) => (
+              <View key={t._id} style={styles.tripRow}>
+                <View style={styles.tripHead}>
+                  <Text style={styles.tripRoute} numberOfLines={1}>
+                    {t.pickup || 'Pickup'} → {t.dropoff || 'Drop-off'}
+                  </Text>
+                  <Text style={styles.tripKeep}>{rs(t.net)}</Text>
+                </View>
+                <Text style={styles.bidMeta}>
+                  Fare {rs(t.fare)} · Tempu fee -{rs(t.fee)} · you kept {rs(t.net)}
+                </Text>
+                <Text style={styles.bidMeta}>
+                  {t.completedAt ? new Date(t.completedAt).toLocaleDateString() : ''}
+                  {t.km ? ` · ${kmLabel(t.km)} driven · ${rsPerKm(t.perKm)}` : ' · km not recorded'}
+                </Text>
+              </View>
+            ))}
+          </>
+        )}
 
         {/* Withdrawal history */}
         {withdrawals.length > 0 && (
@@ -542,6 +605,14 @@ const styles = StyleSheet.create({
     borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.sm,
   },
   bidRoute: { ...type.body, color: colors.text },
+  tripRoute: { ...type.body, color: colors.text, flex: 1 },
+  tripRow: {
+    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
+    borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.sm,
+  },
+  tripHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  tripKeep: { ...type.bodyBold, color: colors.text },
+  summaryNote: { ...type.caption, color: colors.textMuted, marginTop: spacing.sm },
   bidMeta: { ...type.caption, color: colors.textMuted, marginTop: 2 },
   bidStatus: { ...type.caption, fontFamily: fonts.bodyBold, textTransform: 'capitalize' },
 
