@@ -14,8 +14,8 @@ import { SupportTicket } from '../models/supportTicket.model.js';
 import { SupportReview } from '../models/supportReview.model.js';
 import { Supplier } from '../models/supplier.model.js';
 import { getSupportSettings } from '../models/supportSettings.model.js';
-import { getMapSettings } from '../models/mapSettings.model.js';
-import { testAutocomplete } from './geo.controller.js';
+import { getMapSettings, distanceRouting } from '../models/mapSettings.model.js';
+import { testAutocomplete, osrmDirections, googleDirections } from './geo.controller.js';
 import { AdminNotification } from '../models/adminNotification.model.js';
 import { Notification } from '../models/notification.model.js';
 import { SECTION_KEYS, sectionOf, sectionForDoc, sectionsFor, summary as verificationSummary } from '../utils/driverVerification.js';
@@ -2289,6 +2289,14 @@ const updateMapSettings = asyncHandler(async (req, res) => {
     if (typeof req.body.countryCode === 'string' && req.body.countryCode.trim()) {
         s.countryCode = req.body.countryCode.trim().toLowerCase();
     }
+    // Fare distance routing.
+    if (['osrm', 'google'].includes(req.body.distanceProvider)) s.distanceProvider = req.body.distanceProvider;
+    if (typeof req.body.osrmUrl === 'string') {
+        const u = req.body.osrmUrl.trim();
+        if (u && !/^https?:\/\/[^\s]+$/i.test(u)) throw new apiError(400, 'Routing server address must start with http:// or https://');
+        s.osrmUrl = u;
+    }
+    if (typeof req.body.routingApiKey === 'string') s.routingApiKey = req.body.routingApiKey.trim();
     s.updatedBy = req.admin._id;
     await s.save();
     return res.status(200).json(new apiResponse(200, s, 'Map settings updated'));
@@ -2316,6 +2324,33 @@ const testMapSettings = asyncHandler(async (req, res) => {
             provider: provider || 'osm',
             error: err?.message || 'Test failed',
         }, 'Test failed'));
+    }
+});
+
+// Try the distance routing settings WITHOUT saving: one Kathmandu route.
+const testDistanceSettings = asyncHandler(async (req, res) => {
+    if (req.admin?.role !== 'superadmin') throw new apiError(403, 'Superadmin only');
+    const saved = await getMapSettings();
+    const b = req.body || {};
+    const routing = distanceRouting({
+        distanceProvider: b.distanceProvider ?? saved.distanceProvider,
+        osrmUrl: b.osrmUrl ?? saved.osrmUrl,
+        routingApiKey: b.routingApiKey ?? saved.routingApiKey,
+        googleMapsApiKey: saved.googleMapsApiKey,
+    });
+    const from = { lat: 27.6969, lng: 85.3459 }; // Baneshwar
+    const to = { lat: 27.7172, lng: 85.3240 }; // Thamel
+    try {
+        const r = routing.provider === 'google'
+            ? await googleDirections(from, to, routing.key)
+            : await osrmDirections(from, to, routing.osrmBase);
+        const km = Math.round((r.distanceMeters || 0) / 100) / 10;
+        return res.status(200).json(new apiResponse(200, {
+            ok: km > 0, provider: routing.provider, km,
+            message: `${routing.provider === 'google' ? 'Google' : routing.osrmBase} answered: Baneshwar to Thamel is ${km} km by road.`,
+        }, 'Test completed'));
+    } catch (err) {
+        return res.status(200).json(new apiResponse(200, { ok: false, provider: routing.provider, error: err?.message || 'Routing failed' }, 'Test failed'));
     }
 });
 
@@ -2686,7 +2721,7 @@ export {
     getTransactions, getTransactionById, getTransactionSummary, exportTransactions,
     getSubscriptions, getSubscriptionById, updateSubscriptionStatus,
     getSupportTickets, getSupportTicketById, updateTicketStatus, replyToTicket, assignTicket, addTicketComment, editTicketComment, deleteTicketComment, deleteTicket, getSupportAgents, getSupportAgentRatings, getSupportSettingsAdmin, updateSupportSettings,
-    getMapSettingsAdmin, updateMapSettings, testMapSettings,
+    getMapSettingsAdmin, updateMapSettings, testMapSettings, testDistanceSettings,
     broadcastNotification, getNotificationHistory, getNotificationRecipients,
     getMyAdminNotifications, markMyNotificationRead, markAllMyNotificationsRead,
 };

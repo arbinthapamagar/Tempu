@@ -19,6 +19,11 @@ function Form({ initial }) {
   const qc = useQueryClient()
   const [provider, setProvider] = useState(initial.provider || 'osm')
   const [apiKey, setApiKey] = useState(initial.googleMapsApiKey || '')
+  // Road distance for fares (Rs/km x km A -> B)
+  const [distanceProvider, setDistanceProvider] = useState(initial.distanceProvider || 'osrm')
+  const [osrmUrl, setOsrmUrl] = useState(initial.osrmUrl || '')
+  const [routingKey, setRoutingKey] = useState(initial.routingApiKey || '')
+  const [distanceResult, setDistanceResult] = useState(null)
 
   // Test panel state
   const [testResult, setTestResult] = useState(null)
@@ -27,6 +32,9 @@ function Form({ initial }) {
     mutationFn: () => mapSettingsApi.update({
       provider,
       googleMapsApiKey: apiKey.trim(),
+      distanceProvider,
+      osrmUrl: osrmUrl.trim(),
+      routingApiKey: routingKey.trim(),
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['map-settings'] }); toast.success('Map settings saved') },
     onError: (err) => toast.error(err?.message || 'Failed to save map settings'),
@@ -43,6 +51,14 @@ function Form({ initial }) {
     onSuccess: (res) => setTestResult(res?.data || null),
     onError: (err) => setTestResult({ ok: false, error: err?.message || 'Test request failed' }),
   })
+
+  const runDistanceTest = useMutation({
+    mutationFn: () => mapSettingsApi.testDistance({ distanceProvider, osrmUrl: osrmUrl.trim(), routingApiKey: routingKey.trim() }),
+    onSuccess: (res) => setDistanceResult(res?.data || null),
+    onError: (err) => setDistanceResult({ ok: false, error: err?.message || 'Test request failed' }),
+  })
+  const googleDistance = distanceProvider === 'google'
+  const googleDistanceKey = routingKey.trim() || apiKey.trim()
 
   const googleSelected = provider === 'google'
   const googleActiveNow = googleSelected && apiKey.trim().length > 0
@@ -103,6 +119,79 @@ function Form({ initial }) {
           server IP) before pasting it here. The key is stored server-side and never
           shipped to the app — the app calls your backend, which calls Google.
         </div>
+      </div>
+
+      {/* Road distance for fares */}
+      <div className="space-y-5 rounded-xl border border-gray-200 bg-white p-6">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-900">Distance for fares</h2>
+          <p className="mt-1 text-xs text-gray-500">
+            Every fare is the fair price per km × the road distance from pickup to destination.
+            This chooses where that road distance comes from.
+          </p>
+        </div>
+
+        <Select
+          label="Distance from"
+          value={distanceProvider}
+          onChange={(e) => setDistanceProvider(e.target.value)}
+          options={[
+            { value: 'osrm', label: 'OpenStreetMap routing (free — default)' },
+            { value: 'google', label: 'Google Directions (API key)' },
+          ]}
+        />
+
+        {googleDistance ? (
+          <Input
+            label="Google Directions API key (leave empty to use the Google Maps key above)"
+            icon={MapPin}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="AIza…"
+            value={routingKey}
+            onChange={(e) => setRoutingKey(e.target.value)}
+          />
+        ) : (
+          <Input
+            label="Own routing server address (optional)"
+            icon={MapPin}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="http://your-server:5000 — empty = free public server"
+            value={osrmUrl}
+            onChange={(e) => setOsrmUrl(e.target.value)}
+          />
+        )}
+
+        <div className={
+          'rounded-lg border px-4 py-3 text-sm ' +
+          (googleDistance && !googleDistanceKey
+            ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : 'border-green-200 bg-green-50 text-green-800')
+        }>
+          {googleDistance
+            ? (googleDistanceKey
+              ? 'Fares use Google road distance. Enable the Directions API on this key.'
+              : 'Google is chosen but there is no key yet — fares keep using free OpenStreetMap routing.')
+            : (osrmUrl.trim()
+              ? `Fares use your routing server at ${osrmUrl.trim()}.`
+              : 'Fares use the free public OpenStreetMap routing server. Fine for now; before launch, add your own server or a Google key here.')}
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-gray-500">Checks one route (Baneshwar → Thamel) with the values above, without saving. If routing fails, fares fall back to straight line × 1.3.</p>
+          <Button variant="secondary" onClick={() => runDistanceTest.mutate()} disabled={runDistanceTest.isPending}>
+            {runDistanceTest.isPending ? 'Testing…' : 'Test distance'}
+          </Button>
+        </div>
+        {distanceResult && (
+          <div className={'flex items-start gap-2 rounded-lg border p-3 text-sm ' + (distanceResult.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800')}>
+            {distanceResult.ok ? <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-green-600" /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />}
+            <span className="break-words">{distanceResult.ok ? distanceResult.message : distanceResult.error}</span>
+          </div>
+        )}
       </div>
 
       {/* Test panel */}

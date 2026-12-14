@@ -23,7 +23,7 @@ import {
     getTransactions, getTransactionById, getTransactionSummary, exportTransactions,
     getSubscriptions, getSubscriptionById, updateSubscriptionStatus,
     getSupportTickets, getSupportTicketById, updateTicketStatus, replyToTicket, assignTicket, addTicketComment, editTicketComment, deleteTicketComment, deleteTicket, getSupportAgents, getSupportAgentRatings, getSupportSettingsAdmin, updateSupportSettings,
-    getMapSettingsAdmin, updateMapSettings, testMapSettings,
+    getMapSettingsAdmin, updateMapSettings, testMapSettings, testDistanceSettings,
     broadcastNotification, getNotificationHistory, getNotificationRecipients,
     getMyAdminNotifications, markMyNotificationRead, markAllMyNotificationsRead,
 } from '../controller/admin.controller.js';
@@ -226,6 +226,7 @@ const requireSuperadmin = (req, res, next) => {
 adminRouter.get('/map-settings', requireSuperadmin, getMapSettingsAdmin);
 adminRouter.patch('/map-settings', requireSuperadmin, updateMapSettings);
 adminRouter.post('/map-settings/test', requireSuperadmin, testMapSettings);
+adminRouter.post('/map-settings/test-distance', requireSuperadmin, testDistanceSettings);
 
 adminRouter.get('/api-logs', requireSuperadmin, listApiLogs);
 adminRouter.get('/api-logs/stats', requireSuperadmin, apiLogStats);

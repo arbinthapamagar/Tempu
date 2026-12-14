@@ -2,7 +2,7 @@
 // Cached for 10 minutes so the quote and the trip request use the same km.
 // If routing is down, straight line x 1.3 (a typical Kathmandu road factor).
 import { metresBetween } from '../config/dispatch.js';
-import { getMapSettings, isGoogleActive } from '../models/mapSettings.model.js';
+import { getMapSettings, distanceRouting } from '../models/mapSettings.model.js';
 import { osrmDirections, googleDirections } from '../controller/geo.controller.js';
 
 export const ROAD_FACTOR = 1.3;
@@ -25,12 +25,13 @@ export async function roadKm(a, b) {
         if (process.env.NODE_ENV === 'test' || process.env.ROAD_DISTANCE === 'off') throw new Error('off');
         const from = { lat: a[1], lng: a[0] };
         const to = { lat: b[1], lng: b[0] };
-        const settings = await getMapSettings();
+        // Admin > Map settings > Distance: OSRM (public or own server) or Google.
+        const routing = distanceRouting(await getMapSettings());
         let r;
-        if (isGoogleActive(settings)) {
-            try { r = await withTimeout(googleDirections(from, to, settings.googleMapsApiKey.trim()), 5000); } catch { r = null; }
+        if (routing.provider === 'google') {
+            try { r = await withTimeout(googleDirections(from, to, routing.key), 5000); } catch { r = null; }
         }
-        if (!r) r = await withTimeout(osrmDirections(from, to), 5000);
+        if (!r) r = await withTimeout(osrmDirections(from, to, routing.osrmBase), 5000);
         const km = (Number(r?.distanceMeters) || 0) / 1000;
         // Ignore nonsense (no route, or far shorter than the straight line).
         if (!km || km < straightKm * 0.9) throw new Error('bad route');

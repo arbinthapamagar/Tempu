@@ -136,3 +136,15 @@ test('exact place name: a business far from the point is not used', () => {
     assert.equal(mapGoogleReverse(data, pt).name, 'Sinamangal Rd');
     assert.equal(mapGoogleReverse(data, { lat: 27.7005, lng: 85.3459 }).name, 'Aakasbhairab Airlines');
 });
+
+import { distanceRouting, PUBLIC_OSRM } from '../src/models/mapSettings.model.js';
+
+test('distance routing: free OSRM by default, own server or Google when set', () => {
+    assert.deepEqual(distanceRouting({}), { provider: 'osrm', osrmBase: PUBLIC_OSRM });
+    assert.equal(distanceRouting({ osrmUrl: 'http://10.0.0.5:5000/' }).osrmBase, 'http://10.0.0.5:5000');
+    // Google map key alone doesn't switch distance to Google
+    assert.equal(distanceRouting({ provider: 'google', googleMapsApiKey: 'k' }).provider, 'osrm');
+    assert.equal(distanceRouting({ distanceProvider: 'google', googleMapsApiKey: 'k' }).key, 'k');
+    assert.equal(distanceRouting({ distanceProvider: 'google', routingApiKey: 'r', googleMapsApiKey: 'k' }).key, 'r');
+    assert.equal(distanceRouting({ distanceProvider: 'google' }).provider, 'osrm'); // no key yet
+});
