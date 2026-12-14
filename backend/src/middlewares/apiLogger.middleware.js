@@ -43,6 +43,9 @@ const redactHeaders = (headers = {}) => {
 
 // Domain = the segment right after /api/v1/ (users, drivers, admin, support…).
 function domainFromPath(path) {
+    // Monthly plan calls live under /users, /users/driver and /admin; file
+    // them together so the API Log can show one plan's whole story.
+    if (/\/subscription/.test(path.split('?')[0])) return 'subscription';
     const m = path.match(/^\/api\/v1\/([^/?]+)/);
     if (!m) return 'other';
     const map = {
