@@ -17,6 +17,7 @@ import { StarIcon } from '../../components/Icons';
 import { Sheet } from '../../components/ui';
 import { colors, radius, spacing, type } from '../../theme';
 import { fonts } from '../../theme/type';
+import { kmLabel, perKmLabel } from '../../utils/distance';
 
 function diffLabel(amount, offered) {
   const diff = amount - offered;
@@ -40,7 +41,7 @@ function getInitials(name = '') {
     .toUpperCase();
 }
 
-export default function BiddingSheet({ vehicle, offeredPrice, bids = [], onAccept, onCancel, timeoutSeconds = 180 }) {
+export default function BiddingSheet({ vehicle, offeredPrice, bids = [], routeKm = null, onAccept, onCancel, timeoutSeconds = 180 }) {
   const pulse = useRef(new Animated.Value(0)).current;
   const [remaining, setRemaining] = useState(timeoutSeconds);
 
@@ -78,7 +79,7 @@ export default function BiddingSheet({ vehicle, offeredPrice, bids = [], onAccep
         <View>
           <Text style={styles.heading}>Receiving bids</Text>
           <Text style={styles.sub}>
-            Your offer Rs {offeredPrice} · {vehicle?.name}
+            Your offer Rs {offeredPrice}{routeKm ? ` (${perKmLabel(offeredPrice, routeKm)}, ${kmLabel(routeKm)})` : ''} · {vehicle?.name}
           </Text>
         </View>
         <View style={styles.timer}>
@@ -140,12 +141,16 @@ export default function BiddingSheet({ vehicle, offeredPrice, bids = [], onAccep
                   <Text style={styles.bidMeta} numberOfLines={1}>
                     {[vehicleColor, vehicleModel, vehiclePlate].filter(Boolean).join(' · ')}
                   </Text>
+                  {b.driverToPickupKm != null ? (
+                    <Text style={styles.bidMeta}>{kmLabel(b.driverToPickupKm)} from your pickup</Text>
+                  ) : null}
                   {b.message ? (
                     <Text style={styles.bidMessage}>"{b.message}"</Text>
                   ) : null}
                 </View>
                 <View style={styles.bidRight}>
                   <Text style={styles.bidAmount}>Rs {b.amount}</Text>
+                  {routeKm ? <Text style={styles.bidPerKm}>{perKmLabel(b.amount, routeKm)}</Text> : null}
                   <Text style={[styles.diffBase, diffStyle(b.amount, offeredPrice)]}>
                     {diffLabel(b.amount, offeredPrice)}
                   </Text>
@@ -271,6 +276,7 @@ const styles = StyleSheet.create({
   bidMessage: { color: colors.text, fontSize: 12, fontFamily: fonts.body, marginTop: 4, fontStyle: 'italic' },
 
   bidRight: { alignItems: 'flex-end', gap: 4 },
+  bidPerKm: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.body },
   bidAmount: { color: colors.text, fontSize: 16, fontFamily: fonts.bodyBold },
   diffBase: { fontSize: 11, fontFamily: fonts.bodyBold },
   diffSame: { color: colors.textMuted },

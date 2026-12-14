@@ -20,7 +20,7 @@ import { canTransition, startSource, arrivalChange } from '../utils/tripFlow.js'
 const MIN_TRIP_METRES = 300;
 
 const createTrip = asyncHandler(async (req, res) => {
-    const { vehicleType, offeredPrice, paymentMethod, pickup, dropoff, distance, duration } = req.body;
+    const { vehicleType, offeredPrice, paymentMethod, pickup, dropoff, duration } = req.body;
 
     if (!vehicleType || !offeredPrice || !pickup || !dropoff) {
         throw new apiError(400, 'vehicleType, offeredPrice, pickup, and dropoff are required');
@@ -79,7 +79,9 @@ const createTrip = asyncHandler(async (req, res) => {
         paymentMethod: paymentMethod || 'cash',
         pickup,
         dropoff,
-        distance: distance || null,
+        // A-to-B km, so drivers can see the trip length and Rs per km.
+        // Worked out here, not taken from the app, so it can't be faked.
+        distance: Math.round(metres) / 1000,
         duration: duration || null,
     });
 

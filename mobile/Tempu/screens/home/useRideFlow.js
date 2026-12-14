@@ -115,11 +115,13 @@ export default function useRideFlow() {
   const [fares, setFares] = useState({});
   const [fareError, setFareError] = useState('');
   const [surge, setSurge] = useState(1); // demand-zone multiplier at the pickup
+  const [routeKm, setRouteKm] = useState(null); // pickup to drop-off (A to B)
   useEffect(() => {
     if (step !== 'options' || !pickupCoords || !destCoords) {
       setFares({});
       setFareError('');
       setSurge(1);
+      setRouteKm(null);
       return;
     }
     let cancelled = false;
@@ -132,6 +134,7 @@ export default function useRideFlow() {
             lat2: destCoords.lat, lng2: destCoords.lng,
           });
           if (res.data?.surge) setSurge(res.data.surge);
+          if (res.data?.distanceKm) setRouteKm(res.data.distanceKm);
           return [v.id, res.data?.standardFare ?? null, null];
         } catch (err) {
           return [v.id, null, err?.message || null]; // server still enforces on create
@@ -431,6 +434,7 @@ export default function useRideFlow() {
     fares,
     fareError,
     surge,
+    routeKm,
     tripId,
     bids,
     creatingTrip,

@@ -5,7 +5,7 @@ import { Notification } from '../models/notification.model.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { compatibleTypes, isDispatchExpired, isWithinCurrentRing } from '../config/dispatch.js';
+import { compatibleTypes, isDispatchExpired, isWithinCurrentRing, metresBetween } from '../config/dispatch.js';
 import { driverCancelStanding } from '../utils/standingService.js';
 import { blockMessage } from '../utils/cancelPolicy.js';
 
@@ -98,7 +98,18 @@ const getBidsForTrip = asyncHandler(async (req, res) => {
             populate: { path: 'userId', select: 'name avatarUrl' },
         });
 
-    return res.status(200).json(new apiResponse(200, bids, 'Bids fetched'));
+    // How far each bidding driver is from the pickup, for the rider's list.
+    const pickup = trip.pickup?.location?.coordinates;
+    const out = bids.map((b) => {
+        const o = b.toObject();
+        const at = o.driverId?.currentLocation?.coordinates;
+        if (pickup && at?.length === 2 && (at[0] || at[1])) {
+            o.driverToPickupKm = Math.round(metresBetween(at, pickup)) / 1000;
+        }
+        return o;
+    });
+
+    return res.status(200).json(new apiResponse(200, out, 'Bids fetched'));
 });
 
 const acceptBid = asyncHandler(async (req, res) => {

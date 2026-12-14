@@ -11,7 +11,7 @@ import { apiResponse } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { uploadOnCloudinary } from '../../utils/cloudinary.js';
 import { sendEmail } from '../../config/sendEmail.js';
-import { currentDispatchRadius, maxDispatchRadius, compatibleTypes } from '../../config/dispatch.js';
+import { currentDispatchRadius, maxDispatchRadius, compatibleTypes, metresBetween } from '../../config/dispatch.js';
 import { welcomeDriverTemplate } from '../../utils/welcomeEmailTemplate.js';
 import { driverCancelStanding } from '../../utils/standingService.js';
 import { levelFor } from '../../utils/levels.js';
@@ -232,6 +232,16 @@ const getNearbyTrips = asyncHandler(async (req, res) => {
 
     // Aggregation returns plain docs — populate the rider fields the app needs.
     const trips = await Trip.populate(visible, { path: 'userId', select: 'name rating avatarUrl' });
+
+    // Distances for the request card: driver to pickup, and pickup to drop-off
+    // (A to B). Older trips may have no stored distance, so work it out.
+    trips.forEach((t) => {
+        t.pickupKm = Math.round(t.distanceMeters || 0) / 1000;
+        const ab = Number(t.distance) > 0
+            ? Number(t.distance)
+            : metresBetween(t.pickup.location.coordinates, t.dropoff.location.coordinates) / 1000;
+        t.tripKm = Math.round(ab * 1000) / 1000;
+    });
 
     // Each customer's level (Basic/Gold/Platinum/Diamond), shown on the request.
     const riderIds = [...new Set(trips.map((t) => String(t.userId?._id || t.userId)).filter(Boolean))];

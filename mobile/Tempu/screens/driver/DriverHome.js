@@ -30,6 +30,7 @@ import TripRating from '../../components/TripRating';
 import DriverTripMap from './DriverTripMap';
 import { DemandHint } from './DemandScreen';
 import LevelBadge from '../../components/LevelBadge';
+import { kmLabel, perKmLabel } from '../../utils/distance';
 
 function money(n) {
   return `Rs ${Number(n || 0).toLocaleString()}`;
@@ -47,6 +48,8 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
   const [sending, setSending] = useState(null);
   const [sent, setSent] = useState(null);
   const offers = quickOffers(trip.offeredPrice);
+  const tripKm = Number(trip.tripKm || trip.distance) || null;
+  const pickupKm = trip.pickupKm != null ? Number(trip.pickupKm) : null;
 
   const send = async (amount) => {
     if (sending) return;
@@ -68,7 +71,31 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
           <Text style={styles.rider}>{trip.userId?.name || 'Rider'}</Text>
           <LevelBadge level={trip.riderLevel} />
         </View>
-        <Text style={styles.offered}>{money(trip.offeredPrice)}</Text>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={styles.offered}>{money(trip.offeredPrice)}</Text>
+          {tripKm ? <Text style={styles.perKmText}>{perKmLabel(trip.offeredPrice, tripKm)}</Text> : null}
+        </View>
+      </View>
+      {/* How far: you to the pickup, the ride itself (A to B), and both together. */}
+      <View style={styles.distRow}>
+        {pickupKm != null ? (
+          <View style={styles.distItem}>
+            <Text style={styles.distValue}>{kmLabel(pickupKm)}</Text>
+            <Text style={styles.distLabel}>to pickup</Text>
+          </View>
+        ) : null}
+        {tripKm ? (
+          <View style={styles.distItem}>
+            <Text style={styles.distValue}>{kmLabel(tripKm)}</Text>
+            <Text style={styles.distLabel}>pickup to drop-off</Text>
+          </View>
+        ) : null}
+        {pickupKm != null && tripKm ? (
+          <View style={styles.distItem}>
+            <Text style={styles.distValue}>{kmLabel(pickupKm + tripKm)}</Text>
+            <Text style={styles.distLabel}>you drive in all</Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.route}>
         <View style={styles.routeRow}>
@@ -100,7 +127,9 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
             accessibilityRole="button"
           >
             <Text style={styles.acceptPriceText}>
-              {sending === offers[0] ? 'Sending…' : `Accept for ${money(offers[0])}`}
+              {sending === offers[0]
+                ? 'Sending…'
+                : `Accept for ${money(offers[0])}${tripKm ? ` · ${perKmLabel(offers[0], tripKm)}` : ''}`}
             </Text>
           </Pressable>
           <Text style={styles.offerLabel}>Or offer your price</Text>
@@ -115,6 +144,11 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
                 accessibilityLabel={`Offer Rs ${a}`}
               >
                 <Text style={[styles.offerChipText, sending === a && { color: '#fff' }]}>{a}</Text>
+                {tripKm ? (
+                  <Text style={[styles.offerChipSub, sending === a && { color: '#fff' }]}>
+                    {perKmLabel(a, tripKm).replace('Rs ', '')}
+                  </Text>
+                ) : null}
               </Pressable>
             ))}
           </View>
@@ -816,6 +850,22 @@ const styles = StyleSheet.create({
   },
   offerChipOn: { backgroundColor: colors.text },
   offerChipText: { ...type.bodyBold, color: colors.text },
+  offerChipSub: { ...type.caption, fontSize: 11, color: colors.textMuted },
+  perKmText: { ...type.caption, color: colors.textMuted },
+  distRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: spacing.md,
+  },
+  distItem: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(0,0,0,0.04)',
+  },
+  distValue: { ...type.bodyBold, color: colors.text },
+  distLabel: { ...type.caption, fontSize: 11, color: colors.textMuted },
   otherAmount: { ...type.caption, color: colors.textMuted, textDecorationLine: 'underline' },
   blockCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

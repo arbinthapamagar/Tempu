@@ -1,4 +1,5 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { kmLabel, perKmLabel } from '../../utils/distance';
 import { useEffect } from 'react';
 import {
   Image,
@@ -36,6 +37,7 @@ export default function OptionsSheet({
   fares = {},
   fareError = '',
   surge = 1,
+  routeKm = null,
   onConfirm,
   loading = false,
   payment = 'cash',
@@ -116,6 +118,15 @@ export default function OptionsSheet({
           </View>
         ) : null}
 
+        {routeKm ? (
+          <View style={styles.tripKmRow}>
+            <Ionicons name="navigate-outline" size={15} color={colors.textMuted} />
+            <Text style={styles.tripKmText}>
+              A to B: <Text style={styles.tripKmStrong}>{kmLabel(routeKm)}</Text>
+            </Text>
+          </View>
+        ) : null}
+
         {/* Vehicle list */}
         <View style={styles.rideList}>
           {VEHICLE_TYPES.map((r, i) => {
@@ -156,6 +167,11 @@ export default function OptionsSheet({
                       {/* The suggested fare; the rider's own offer is the stepper below. */}
                       Rs {selected ? Math.max(fareOf(r), floor) : fareOf(r)}
                     </Text>
+                    {routeKm ? (
+                      <Text style={[styles.perKm, selected && styles.subOnDark]}>
+                        {perKmLabel(selected ? Math.max(fareOf(r), floor) : fareOf(r), routeKm)}
+                      </Text>
+                    ) : null}
                     {selected && (
                       <Text
                         style={[styles.recommended, selected && styles.recommendedOnDark]}
@@ -174,6 +190,11 @@ export default function OptionsSheet({
                     <View style={styles.fareCenter}>
                       <Text style={styles.fareLabel}>Your offer</Text>
                       <Text style={styles.fareValue}>Rs {current}</Text>
+                      {routeKm ? (
+                        <Text style={styles.farePerKm}>
+                          {perKmLabel(current, routeKm)} · {kmLabel(routeKm)}
+                        </Text>
+                      ) : null}
                     </View>
                     <Pressable style={styles.fareBtn} onPress={() => bump(FARE_STEP)} hitSlop={4}>
                       <Ionicons name="add" size={20} color="#ffffff" />
@@ -312,6 +333,11 @@ const styles = StyleSheet.create({
   rideName: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },
   rideNote: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 2 },
   rideRight: { alignItems: 'flex-end' },
+  tripKmRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  tripKmText: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted },
+  tripKmStrong: { fontFamily: fonts.bodyBold, color: colors.text },
+  perKm: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  farePerKm: { fontFamily: fonts.body, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
   ridePrice: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.text },
   recommended: {
     fontFamily: fonts.bodySemibold,

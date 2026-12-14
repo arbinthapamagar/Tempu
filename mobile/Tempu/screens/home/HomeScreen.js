@@ -226,6 +226,7 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
               fares={flow.fares}
               fareError={flow.fareError}
               surge={flow.surge}
+              routeKm={flow.routeKm}
               onConfirm={requestRide}
               loading={creatingTrip}
               payment={payment}
@@ -240,6 +241,7 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
             vehicle={vehicle}
             offeredPrice={Number(offeredPrice)}
             bids={bids}
+            routeKm={flow.routeKm}
             onAccept={acceptBid}
             onCancel={goBack}
             timeoutSeconds={flow.biddingSeconds}
