@@ -1,5 +1,5 @@
 import { Download } from '@/components/ui/icons'
-import { isPdf, docTypeLabel, downloadUrl } from '../../utils/documents'
+import { isPdfDoc, docTypeLabel, downloadUrl } from '../../utils/documents'
 
 // Full-screen preview for a document. Renders PDFs in an <iframe> and images
 // inline. `actions` is an optional node shown below the preview (e.g. verify /
@@ -33,7 +33,7 @@ export function DocumentLightbox({ doc, onClose, actions }) {
             <button onClick={onClose} className="text-white/60 hover:text-white text-2xl leading-none">×</button>
           </div>
         </div>
-        {url && isPdf(url) ? (
+        {url && isPdfDoc(doc) ? (
           <iframe src={url} title={title} className="w-full rounded-xl bg-white h-[75vh]" />
         ) : url ? (
           <img src={url} alt={title} className="w-full rounded-xl max-h-[80vh] object-contain" />

@@ -3,7 +3,10 @@ import { api } from './client'
 export const driversApi = {
   list: (params) => api.get('/admin/drivers', { params }),
   get: (id) => api.get(`/admin/drivers/${id}`),
-  updateStatus: (id, status) => api.patch(`/admin/drivers/${id}/status`, { status }),
+  // extra: { force: true } approves even with sections still open.
+  updateStatus: (id, status, extra = {}) => api.patch(`/admin/drivers/${id}/status`, { status, ...extra }),
+  // body: { action: 'approve'|'reject', reason, docTypes }
+  reviewSection: (id, section, body) => api.post(`/admin/drivers/${id}/sections/${section}`, body),
   update: (id, data) => api.patch(`/admin/drivers/${id}`, data),
   delete: (id) => api.delete(`/admin/drivers/${id}`),
   verify: (id) => api.patch(`/admin/drivers/${id}/verify`),

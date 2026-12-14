@@ -129,6 +129,21 @@ export const MIN_BILLABLE_KM = 1
 // Keep in sync with backend/src/utils/fareCalc.js DEFAULT_MIN_PER_KM.
 export const DEFAULT_MIN_PER_KM = 15
 
+// Fair price (default mode): Rs per km x road km, same as the server's
+// computeFairFare. A vehicle's own fairPerKm wins over the global one.
+export const DEFAULT_FAIR_PER_KM = 10
+
+export function fairPerKmOf(config, vehicleKey) {
+  const own = Number(config?.vehicles?.[vehicleKey]?.fairPerKm)
+  if (Number.isFinite(own) && own > 0) return own
+  const v = Number(config?.fairPerKm)
+  return Number.isFinite(v) && v > 0 ? v : DEFAULT_FAIR_PER_KM
+}
+
+export function isFairMode(config) {
+  return (config?.fareMode || 'fair') !== 'cost'
+}
+
 // hour: Nepal hour to simulate (defaults to the chosen slot's start hour).
 // surge: demand-zone multiplier (1, busy or very busy).
 export function computeFare({ config, city, vehicleKey, pickup, drop, distance, slot, hour, surge = 1, now = new Date() }) {
@@ -212,6 +227,28 @@ export function computeFare({ config, city, vehicleKey, pickup, drop, distance, 
   if (mult.demand !== 1) rows.push({ label: 'Demand zone', factor: mult.demand, amount: flooredPerKm * mult.raw })
   if (mult.capped) rows.push({ label: `Capped at ×${num(mult.combined)} combined`, amount: finalPerKm })
   rows.push({ label: 'Final cost / km', amount: finalPerKm, strong: true })
+
+  // Fair mode: fair Rs/km x combined extras x billed km, rounded (server rule).
+  if (isFairMode(config)) {
+    const fairPerKm = fairPerKmOf(config, vehicleKey)
+    const perKm = fairPerKm * mult.combined
+    const fare = Math.round(perKm * dist)
+    const fairRows = [
+      { label: 'Fair price / km', amount: fairPerKm, strong: true, hint: 'Pricing mode: fair price' },
+    ]
+    if (mult.night !== 1) fairRows.push({ label: 'Night rate', factor: mult.night, amount: fairPerKm * mult.night })
+    if (mult.weather) fairRows.push({ label: `Weather/event · ${mult.weather.label}`, factor: mult.weather.multiplier, amount: fairPerKm * mult.night * mult.weather.multiplier })
+    if (mult.demand !== 1) fairRows.push({ label: 'Demand zone', factor: mult.demand, amount: fairPerKm * mult.raw })
+    if (mult.capped) fairRows.push({ label: `Capped at ×${num(mult.combined)} combined`, amount: perKm })
+    fairRows.push({ label: 'Final price / km', amount: perKm, strong: true })
+    return {
+      efficiency, elecPerKm, maintPerKm, baseCostPerKm, profitPerKm, subtotalPerKm,
+      withCommission, zone, withZone, microAvg, withMicro, premium, slotMult, withTimeSlot, night, multipliers: mult,
+      discountPct: 0, finalPerKm: perKm, baseFare: 0, distance: dist, actualDistance: actualDist,
+      billedDistance: dist, distFloored, distanceCost: fare, subtotalFare: fare,
+      vatPct: 0, vat: 0, finalFare: fare, rows: fairRows, fairMode: true, fairPerKm,
+    }
+  }
 
   return {
     efficiency, elecPerKm, maintPerKm, baseCostPerKm, profitPerKm, subtotalPerKm,

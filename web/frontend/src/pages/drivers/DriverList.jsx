@@ -27,6 +27,9 @@ const VEHICLE_TYPE_OPTIONS = [
   { value: 'ev', label: 'EV' },
 ]
 
+// Sign-up sections reviewed on the driver page (driver.verification keys).
+const SECTION_KEYS = ['selfie', 'vehicle', 'licence', 'bluebook', 'photos', 'identity']
+
 const RATING_OPTIONS = [
   { value: '4.5', label: '4.5★ & up' },
   { value: '4', label: '4★ & up' },
@@ -232,7 +235,26 @@ export default function DriverList() {
       ),
     },
     { key: 'vehicleModel', header: 'Model', render: (val, row) => `${val || '-'} ${row.vehicleColor ? `(${row.vehicleColor})` : ''}` },
-    { key: 'status', header: 'Status', render: (val) => <StatusBadge status={val} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (val, row) => (
+        <div className="flex items-center gap-2">
+          <StatusBadge status={val} />
+          {val === 'pending' && (() => {
+            const done = SECTION_KEYS.filter((k) => row.verification?.[k]?.status === 'approved').length
+            return (
+              <span
+                className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${done === SECTION_KEYS.length ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}
+                title={`${done} of ${SECTION_KEYS.length} sign-up sections approved`}
+              >
+                {done}/{SECTION_KEYS.length}
+              </span>
+            )
+          })()}
+        </div>
+      ),
+    },
     {
       key: 'isVerified',
       header: 'Verified',
