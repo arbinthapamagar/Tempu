@@ -21,12 +21,13 @@ import {
     getDocumentsByDriver, verifyAllDriverDocuments,
     getTrips, getTripByIdAdmin, getTripBids, cancelTripAdmin,
     getTransactions, getTransactionById, getTransactionSummary, exportTransactions,
-    getSubscriptions, getSubscriptionById, updateSubscriptionStatus, assignDriverToSubscription,
+    getSubscriptions, getSubscriptionById, updateSubscriptionStatus,
     getSupportTickets, getSupportTicketById, updateTicketStatus, replyToTicket, assignTicket, addTicketComment, editTicketComment, deleteTicketComment, deleteTicket, getSupportAgents, getSupportAgentRatings, getSupportSettingsAdmin, updateSupportSettings,
     getMapSettingsAdmin, updateMapSettings, testMapSettings,
     broadcastNotification, getNotificationHistory, getNotificationRecipients,
     getMyAdminNotifications, markMyNotificationRead, markAllMyNotificationsRead,
 } from '../controller/admin.controller.js';
+import { getSubscriptionDriverMatches, assignDriverToSubscription, setSubscriptionDayCover } from '../controller/admin.subscription.controller.js';
 
 const adminRouter = Router();
 
@@ -138,6 +139,8 @@ adminRouter.get('/subscriptions', getSubscriptions);
 adminRouter.get('/subscriptions/:id', getSubscriptionById);
 adminRouter.patch('/subscriptions/:id/status', updateSubscriptionStatus);
 adminRouter.patch('/subscriptions/:id/assign-driver', assignDriverToSubscription);
+adminRouter.get('/subscriptions/:id/driver-matches', getSubscriptionDriverMatches);
+adminRouter.patch('/subscriptions/:id/day-cover', setSubscriptionDayCover);
 
 // Support
 adminRouter.get('/support-agents', getSupportAgents);

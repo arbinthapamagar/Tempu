@@ -57,6 +57,13 @@ export const userApi = {
   // Subscriptions
   getMySubscriptions: () => api.get('/users/subscriptions'),
   createSubscription: (data) => api.post('/users/subscriptions', data),
+  quoteSubscription: (data) => api.post('/users/subscriptions/quote', data),
+  // Driver: monthly plans
+  getDriverSubscriptionSettings: () => api.get('/users/driver/subscription-settings'),
+  saveDriverSubscriptionSettings: (data) => api.put('/users/driver/subscription-settings', data),
+  getDriverSubscriptionRuns: (date) => api.get(`/users/driver/subscription-runs${date ? `?date=${date}` : ''}`),
+  reportSubscriptionDayOff: (data) => api.post('/users/driver/subscription-day-off', data),
+  cancelSubscriptionDayOff: (date) => api.delete(`/users/driver/subscription-day-off${date ? `?date=${date}` : ''}`),
   getSubscriptionById: (id) => api.get(`/users/subscriptions/${id}`),
   cancelSubscription: (id) => api.put(`/users/subscriptions/${id}/cancel`),
   pauseSubscription: (id) => api.put(`/users/subscriptions/${id}/pause`),

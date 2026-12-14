@@ -77,6 +77,36 @@ const driverSchema = new mongoose.Schema(
         vehicleCapacity: { type: Number, default: 4 },
         isAvailable: { type: Boolean, default: true },
 
+        // Monthly plans (Tempu only): the driver opts in with the vehicle
+        // already on their profile and says which routes and times suit them.
+        subscriptionWork: {
+            enabled: { type: Boolean, default: false },
+            routes: [
+                {
+                    _id: false,
+                    label: { type: String, default: '' }, // "Home to Baneshwor"
+                    from: {
+                        name: { type: String, default: '' },
+                        location: {
+                            type: { type: String, enum: ['Point'], default: 'Point' },
+                            coordinates: { type: [Number], required: true }, // [lng, lat]
+                        },
+                    },
+                    // Optional: no end means "anywhere from this start".
+                    to: {
+                        name: { type: String, default: '' },
+                        location: {
+                            type: { type: String, enum: ['Point'], default: 'Point' },
+                            coordinates: { type: [Number], default: undefined },
+                        },
+                    },
+                    radiusKm: { type: Number, default: 2, min: 0.5, max: 10 },
+                },
+            ],
+            // Free times, "HH:MM" 24h, e.g. 06:30-09:00 and 16:00-19:00.
+            slots: [{ _id: false, start: String, end: String }],
+            maxRiders: { type: Number, default: 4, min: 1, max: 10 },
+        },
         poolAssignments: [
             {
                 type: mongoose.Schema.Types.ObjectId,

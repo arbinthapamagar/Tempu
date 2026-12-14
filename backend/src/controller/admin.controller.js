@@ -1791,7 +1791,9 @@ const getSubscriptionById = asyncHandler(async (req, res) => {
 
     const subscription = await Subscription.findById(req.params.id)
         .populate('userId', 'name phone email')
-        .populate({ path: 'primaryDriver', populate: { path: 'userId', select: 'name phone' } });
+        .populate({ path: 'primaryDriver', populate: { path: 'userId', select: 'name phone' } })
+        .populate({ path: 'backupDrivers', populate: { path: 'userId', select: 'name phone' } })
+        .populate({ path: 'dayCovers.offDriver dayCovers.coverDriver', select: 'vehiclePlate userId', populate: { path: 'userId', select: 'name phone' } });
     if (!subscription) throw new apiError(404, 'Subscription not found');
     return res.status(200).json(new apiResponse(200, subscription, 'Subscription fetched'));
 });
@@ -1806,24 +1808,6 @@ const updateSubscriptionStatus = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findByIdAndUpdate(req.params.id, { status }, { new: true });
     if (!subscription) throw new apiError(404, 'Subscription not found');
     return res.status(200).json(new apiResponse(200, subscription, 'Subscription status updated'));
-});
-
-const assignDriverToSubscription = asyncHandler(async (req, res) => {
-    if (!req.admin.permissions.manageSubscriptions) throw new apiError(403, 'Insufficient permissions');
-
-    const { driverId } = req.body;
-    const driver = await Driver.findById(driverId);
-    if (!driver) throw new apiError(404, 'Driver not found');
-    if (driver.status !== 'approved') throw new apiError(400, 'Driver must be approved');
-
-    const subscription = await Subscription.findByIdAndUpdate(
-        req.params.id,
-        { primaryDriver: driverId },
-        { new: true }
-    ).populate('userId', 'name phone');
-    if (!subscription) throw new apiError(404, 'Subscription not found');
-
-    return res.status(200).json(new apiResponse(200, subscription, 'Driver assigned to subscription'));
 });
 
 // Support
@@ -2504,7 +2488,7 @@ export {
     getAllDocuments, verifyDocument, rejectDocument, updateDocument, deleteDocument, seedTestDocument,
     getTrips, getTripByIdAdmin, getTripBids, cancelTripAdmin,
     getTransactions, getTransactionById, getTransactionSummary, exportTransactions,
-    getSubscriptions, getSubscriptionById, updateSubscriptionStatus, assignDriverToSubscription,
+    getSubscriptions, getSubscriptionById, updateSubscriptionStatus,
     getSupportTickets, getSupportTicketById, updateTicketStatus, replyToTicket, assignTicket, addTicketComment, editTicketComment, deleteTicketComment, deleteTicket, getSupportAgents, getSupportAgentRatings, getSupportSettingsAdmin, updateSupportSettings,
     getMapSettingsAdmin, updateMapSettings, testMapSettings,
     broadcastNotification, getNotificationHistory, getNotificationRecipients,
