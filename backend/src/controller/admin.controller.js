@@ -1153,7 +1153,8 @@ const processWithdrawal = asyncHandler(async (req, res) => {
         withdrawal.status = 'approved';
     } else if (action === 'reject') {
         // Refund the held amount back to the driver's wallet.
-        await Driver.findByIdAndUpdate(withdrawal.driverId, { $inc: { walletBalance: withdrawal.amount } });
+        // Back to the balance it came from.
+        await Driver.findByIdAndUpdate(withdrawal.driverId, { $inc: { [withdrawal.source === 'topup' ? 'topupBalance' : 'walletBalance']: withdrawal.amount } });
         withdrawal.status = 'rejected';
     } else if (action === 'paid') {
         const transaction = await Transaction.create({
@@ -1176,7 +1177,7 @@ const processWithdrawal = asyncHandler(async (req, res) => {
     if (driver) {
         const messages = {
             approve: `Your withdrawal of NPR ${withdrawal.amount} has been approved and is being processed.`,
-            reject: `Your withdrawal of NPR ${withdrawal.amount} was rejected and refunded to your wallet${adminNote ? ` - ${adminNote}` : ''}.`,
+            reject: `Your withdrawal of NPR ${withdrawal.amount} was rejected and refunded to your ${withdrawal.source === 'topup' ? 'top-up' : 'wallet'}${adminNote ? ` - ${adminNote}` : ''}.`,
             paid: `Your withdrawal of NPR ${withdrawal.amount} has been paid out.`,
         };
         await Notification.create({

@@ -82,7 +82,12 @@ export default function WithdrawalList() {
     {
       key: 'amount',
       header: 'Amount',
-      render: (val) => <span className="text-sm font-semibold text-gray-900">{formatCurrency(val)}</span>,
+      render: (val, row) => (
+        <div className="leading-tight">
+          <span className="text-sm font-semibold text-gray-900">{formatCurrency(val)}</span>
+          <p className="text-[11px] text-gray-400">{row.source === 'topup' ? 'From top-up' : 'From earnings'}</p>
+        </div>
+      ),
     },
     {
       key: 'method',

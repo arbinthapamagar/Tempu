@@ -392,6 +392,33 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
         avgPerKm: tripAgg?.km > 0 ? r2(tripAgg.netWithKm / tripAgg.km) : null,
     };
 
+    // Each day: trips, fees, what they kept, km and Rs/km (Nepal days).
+    const dayAgg = await Trip.aggregate([
+        { $match: tripMatch },
+        { $project: { ...tripFields, day: { $dateToString: { date: '$completedAt', format: '%Y-%m-%d', timezone: NEPAL_TZ } } } },
+        {
+            $group: {
+                _id: '$day',
+                trips: { $sum: 1 },
+                fares: { $sum: '$fare' },
+                fees: { $sum: '$fee' },
+                net: { $sum: '$net' },
+                km: { $sum: { $cond: [{ $gt: ['$km', 0] }, '$km', 0] } },
+                netWithKm: { $sum: { $cond: [{ $gt: ['$km', 0] }, '$net', 0] } },
+            },
+        },
+        { $sort: { _id: -1 } },
+    ]);
+    const days = dayAgg.map((d) => ({
+        date: d._id,
+        trips: d.trips,
+        fares: r2(d.fares),
+        fees: r2(d.fees),
+        net: r2(d.net),
+        km: r2(d.km),
+        perKm: d.km > 0 ? r2(d.netWithKm / d.km) : null,
+    }));
+
     const recent = await Trip.aggregate([
         { $match: tripMatch },
         { $sort: { completedAt: -1 } },
@@ -422,6 +449,7 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
             totals,
             series,
             summary,
+            days,
             trips,
             range: { from: from.toISOString(), to: to.toISOString() },
         }, 'Earnings breakdown')
@@ -436,6 +464,9 @@ const MIN_WITHDRAWAL = 100;
 
 const requestWithdrawal = asyncHandler(async (req, res) => {
     const { amount, method, destination = {}, note } = req.body;
+    // Earnings and bonuses come from the wallet; unused top-up can be taken back too.
+    const source = req.body.source === 'topup' ? 'topup' : 'wallet';
+    const field = source === 'topup' ? 'topupBalance' : 'walletBalance';
 
     const parsedAmount = parseFloat(amount);
     if (!parsedAmount || parsedAmount <= 0) throw new apiError(400, 'Valid amount is required');
@@ -459,15 +490,16 @@ const requestWithdrawal = asyncHandler(async (req, res) => {
 
     // Atomically hold the funds so a driver can't request more than they have.
     const held = await Driver.findOneAndUpdate(
-        { _id: driver._id, walletBalance: { $gte: parsedAmount } },
-        { $inc: { walletBalance: -parsedAmount } },
+        { _id: driver._id, [field]: { $gte: parsedAmount } },
+        { $inc: { [field]: -parsedAmount } },
         { new: true }
     );
-    if (!held) throw new apiError(400, 'Insufficient wallet balance');
+    if (!held) throw new apiError(400, source === 'topup' ? 'Not enough top-up balance' : 'Insufficient wallet balance');
 
     const withdrawal = await Withdrawal.create({
         driverId: driver._id,
         amount: parsedAmount,
+        source,
         method,
         destination: {
             bankName: destination.bankName || null,
@@ -480,7 +512,8 @@ const requestWithdrawal = asyncHandler(async (req, res) => {
     });
 
     return res.status(201).json(
-        new apiResponse(201, { withdrawal, walletBalance: held.walletBalance }, 'Withdrawal requested')
+        new apiResponse(201, { withdrawal, walletBalance: held.walletBalance, topupBalance: held.topupBalance },
+            source === 'topup' && held.topupBalance < 50 ? 'Withdrawal requested. Your top-up is now low: top up again before you go online.' : 'Withdrawal requested')
     );
 });
 
