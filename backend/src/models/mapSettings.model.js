@@ -18,6 +18,12 @@ const mapSettingsSchema = new mongoose.Schema(
     googleMapsApiKey: { type: String, default: '' },
     // Restrict search/geocoding results to this country (ISO 3166-1 alpha-2).
     countryCode: { type: String, default: 'np' },
+    // Road distance for fares (A -> B):
+    //  'osrm'   free OpenStreetMap routing (public server, or your own at osrmUrl)
+    //  'google' Google Directions with routingApiKey (or googleMapsApiKey if empty)
+    distanceProvider: { type: String, enum: ['osrm', 'google'], default: 'osrm' },
+    osrmUrl: { type: String, default: '' }, // e.g. http://10.0.0.5:5000 ; empty = public server
+    routingApiKey: { type: String, default: '' },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
   },
   { timestamps: true }
@@ -36,4 +42,14 @@ export async function getMapSettings() {
 // else (osm, or google-without-key) means "use the free fallback".
 export function isGoogleActive(doc) {
   return doc?.provider === 'google' && !!(doc.googleMapsApiKey || '').trim();
+}
+
+export const PUBLIC_OSRM = 'https://router.project-osrm.org';
+
+// Which routing to use for fare distance: { provider, key?, osrmBase }.
+export function distanceRouting(doc) {
+    const osrmBase = (doc?.osrmUrl || '').trim().replace(/\/+$/, '') || PUBLIC_OSRM;
+    const key = (doc?.routingApiKey || '').trim() || (doc?.googleMapsApiKey || '').trim();
+    if (doc?.distanceProvider === 'google' && key) return { provider: 'google', key, osrmBase };
+    return { provider: 'osrm', osrmBase };
 }

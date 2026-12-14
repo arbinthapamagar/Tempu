@@ -238,9 +238,9 @@ export function osrmStepText(step) {
     }
 }
 
-async function osrmDirections(from, to) {
+async function osrmDirections(from, to, base = 'https://router.project-osrm.org') {
     const url =
-        `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}` +
+        `${base}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}` +
         '?overview=full&geometries=polyline&steps=true';
     const data = await fetchJson(url);
     if (data.code !== 'Ok') throw new apiError(502, `OSRM: ${data.code || 'routing error'}`);
