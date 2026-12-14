@@ -10,7 +10,7 @@ import { getTripHistory, getTripById, getFareQuote, getActiveTrip, getMyStanding
 import { createReview, getMyReviews, driverCreateReview } from '../controller/users/user.review.controller.js';
 import {
     getMySubscriptions, quoteSubscription, createSubscription, getSubscriptionById,
-    cancelSubscription, pauseSubscription, resumeSubscription, skipDay, unskipDay, reportDriverNoShow,
+    cancelSubscription, pauseSubscription, resumeSubscription, skipDay, unskipDay, reportDriverNoShow, getPlanDriverProfile,
 } from '../controller/users/user.subscription.controller.js';
 import { createTicket, getMyTickets, getTicketById, addMessage, getSupportConfig, rateTicket } from '../controller/users/user.support.controller.js';
 import {
@@ -90,6 +90,7 @@ userRouter.put('/subscriptions/:id/resume', resumeSubscription);
 userRouter.post('/subscriptions/:id/skip', skipDay);
 userRouter.delete('/subscriptions/:id/skip', unskipDay);
 userRouter.post('/subscriptions/:id/driver-no-show', reportDriverNoShow);
+userRouter.get('/subscriptions/:id/drivers/:driverId', getPlanDriverProfile);
 
 // Support Tickets
 userRouter.get('/support/settings', getSupportConfig);

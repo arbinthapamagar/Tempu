@@ -17,6 +17,7 @@ import { radius, spacing, type } from '../theme';
 import PlanSignup, { PURPOSES, WEEKDAYS } from './subscription/PlanSignup';
 import { timeLabel } from './subscription/TimePicker';
 import SkipDaySheet from './subscription/SkipDaySheet';
+import PlanDriverProfile from './subscription/PlanDriverProfile';
 
 const PLAN_FEATURES = [
   'Same Tempu driver every day',
@@ -208,6 +209,7 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
 function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
   const [open, setOpen] = useState(false);
   const [skipOpen, setSkipOpen] = useState(false);
+  const [profileId, setProfileId] = useState(null);
   const skips = sub.upcomingSkips || [];
   const lateLegs = sub.today?.driverLateLegs || [];
 
@@ -272,10 +274,15 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
       </Text>
 
       {!!today && (
-        <View style={styles.todayCard}>
+        <Pressable
+          style={styles.todayCard}
+          disabled={!sub.today?.covering || !sub.today?.driver?._id}
+          onPress={() => setProfileId(sub.today.driver._id)}
+        >
           <Ionicons name="today-outline" size={16} color={colors.primary} />
           <Text style={styles.todayText}>{today}</Text>
-        </View>
+          {sub.today?.covering && sub.today?.driver?._id ? <Ionicons name="chevron-forward" size={14} color={colors.textMuted} /> : null}
+        </Pressable>
       )}
 
       {lateLegs.map((leg) => (
@@ -300,7 +307,8 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
 
       <View style={styles.driverRow}>
         <Ionicons name={primary ? 'person-circle-outline' : 'time-outline'} size={22} color={colors.textMuted} />
-        <View style={{ flex: 1 }}>
+        {/* Tap the driver for their full profile, documents and police report. */}
+        <Pressable style={{ flex: 1 }} disabled={!primary} onPress={() => setProfileId(primary?._id)}>
           {primary ? (
             <>
               <Text style={styles.driverName}>{driverName(primary)}</Text>
@@ -311,7 +319,8 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
           ) : (
             <Text style={styles.driverMeta}>Finding your Tempu driver. We'll let you know.</Text>
           )}
-        </View>
+          {primary ? <Text style={styles.profileLink}>View profile and documents</Text> : null}
+        </Pressable>
         {!!phone && (
           <Pressable style={styles.callBtn} onPress={() => Linking.openURL(`tel:${phone}`)} hitSlop={6}>
             <Ionicons name="call" size={16} color="#fff" />
@@ -342,7 +351,11 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
           {!!riderName && <Row label={isOld || sub.purpose === 'school' ? 'Student' : 'Rider'} value={riderName} />}
           {!!sub.riderPhone && <Row label="Rider phone" value={sub.riderPhone} />}
           {!!sub.schoolName && <Row label="School" value={sub.schoolName} />}
-          <Row label="Backups" value={backups.length ? backups.map(driverName).join(', ') : 'None yet'} />
+          {backups.length ? backups.map((b, i) => (
+            <Pressable key={b._id || i} onPress={() => setProfileId(b._id)}>
+              <Row label={`Backup ${i + 1}`} value={`${driverName(b)}  ›`} />
+            </Pressable>
+          )) : <Row label="Backups" value="None yet" />}
           {covers.map((c, i) => (
             <Row key={`${c.date}-${i}`} label={formatDate(c.date)} value={c.covered ? 'Backup driver covering' : 'Finding a cover driver'} />
           ))}
@@ -363,6 +376,7 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
         </View>
       )}
       <SkipDaySheet sub={sub} visible={skipOpen} onClose={() => setSkipOpen(false)} onDone={onChanged} />
+      <PlanDriverProfile planId={sub._id} driverId={profileId} visible={!!profileId} onClose={() => setProfileId(null)} />
     </View>
   );
 }
@@ -465,6 +479,7 @@ const styles = StyleSheet.create({
   skipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   skipText: { ...type.small, color: colors.textMuted, flex: 1 },
   undoText: { ...type.caption, color: colors.primary },
+  profileLink: { ...type.caption, color: colors.primary, marginTop: 2 },
   moreText: { ...type.caption, color: colors.primary },
   details: { marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, borderTopWidth: 1, borderTopColor: colors.divider },
   actionRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.lg },

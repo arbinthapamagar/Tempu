@@ -73,6 +73,7 @@ export const userApi = {
   skipSubscriptionDay: (id, body) => api.post(`/users/subscriptions/${id}/skip`, body),
   unskipSubscriptionDay: (id, date) => api.del(`/users/subscriptions/${id}/skip?date=${date}`),
   reportSubscriptionDriverNoShow: (id, leg) => api.post(`/users/subscriptions/${id}/driver-no-show`, { leg }),
+  getPlanDriverProfile: (id, driverId) => api.get(`/users/subscriptions/${id}/drivers/${driverId}`),
 
   // Support
   getSupportSettings: () => api.get('/users/support/settings'),

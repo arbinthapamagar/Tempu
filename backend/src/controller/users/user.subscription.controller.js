@@ -2,6 +2,9 @@
 // to school, work or hospital at fixed times. An admin assigns the driver.
 import { Subscription } from '../../models/subscription.model.js';
 import { Driver } from '../../models/driver.model.js';
+import { Document } from '../../models/doeument.model.js';
+import { Review } from '../../models/review.model.js';
+import { levelFor } from '../../utils/levels.js';
 import { User } from '../../models/user.model.js';
 import { Pricing } from '../../models/pricing.model.js';
 import { apiError } from '../../utils/apiError.js';
@@ -296,5 +299,106 @@ const reportDriverNoShow = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, { date, leg }, 'Sorry about that. The office has been told and your plan gets a free day.'));
 });
 
-export { skipDay, unskipDay, reportDriverNoShow };
+const DOC_LABELS = {
+    profile_photo: 'Profile photo',
+    driving_license: 'Driving licence',
+    police_clearance: 'Police report (character certificate)',
+    citizenship: 'Citizenship',
+    bluebook: 'Bluebook (vehicle registration)',
+    insurance: 'Vehicle insurance',
+    vehicle_front: 'Vehicle front',
+    vehicle_back: 'Vehicle back',
+    vehicle_left: 'Vehicle left side',
+    vehicle_right: 'Vehicle right side',
+    vehicle_photo: 'Vehicle photo',
+    vehicle_registration: 'Vehicle registration',
+    vehicle_plate_back: 'Number plate',
+};
+const DOC_ORDER = ['police_clearance', 'driving_license', 'citizenship', 'bluebook', 'insurance'];
+const VEHICLE_SIDES = ['vehicle_front', 'vehicle_back', 'vehicle_left', 'vehicle_right', 'vehicle_photo', 'vehicle_plate_back'];
+// The citizenship card carries the driver's national ID details, so riders
+// see only that Tempu checked it, not the card itself.
+const PRIVATE_DOCS = new Set(['citizenship']);
+
+// Full profile of a driver on the passenger's own plan (main, backup or a
+// day's cover): who they are, their vehicle, Tempu-checked documents with the
+// police report, and what other riders said.
+const getPlanDriverProfile = asyncHandler(async (req, res) => {
+    const plan = await Subscription.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!plan) throw new apiError(404, 'Subscription not found');
+    const id = String(req.params.driverId);
+    let role = null;
+    if (String(plan.primaryDriver) === id) role = 'main';
+    else if ((plan.backupDrivers || []).some((b) => String(b) === id)) role = 'backup';
+    else if ((plan.dayCovers || []).some((c) => String(c.coverDriver) === id)) role = 'cover';
+    if (!role) throw new apiError(403, 'This driver is not on your plan');
+
+    const driver = await Driver.findById(id).populate('userId', 'name phone avatarUrl gender createdAt');
+    if (!driver) throw new apiError(404, 'Driver not found');
+
+    // Newest upload of each type.
+    const docs = await Document.find({ driverId: driver._id }).sort({ createdAt: -1 }).lean();
+    const latest = {};
+    for (const d of docs) if (!latest[d.type]) latest[d.type] = d;
+    const now = Date.now();
+    const docOut = (d) => {
+        const approved = d.status === 'approved';
+        const expired = d.isExpired || (d.expiresAt && new Date(d.expiresAt).getTime() < now);
+        return {
+            type: d.type,
+            label: DOC_LABELS[d.type] || d.type,
+            status: expired ? 'expired' : d.status,
+            verifiedAt: approved ? d.verifiedAt : null,
+            expiresAt: d.expiresAt || null,
+            // Only checked documents can be opened, and never the citizenship card.
+            url: approved && !PRIVATE_DOCS.has(d.type) ? d.fileUrl : null,
+            isPdf: d.mimeType === 'application/pdf' || /\.pdf($|\?)/i.test(d.fileUrl || ''),
+            private: PRIVATE_DOCS.has(d.type),
+        };
+    };
+    const documents = DOC_ORDER.map((t) => (latest[t] ? docOut(latest[t]) : { type: t, label: DOC_LABELS[t], status: 'missing', url: null }));
+    const photos = VEHICLE_SIDES.filter((t) => latest[t]?.status === 'approved').map((t) => ({ side: DOC_LABELS[t], url: latest[t].fileUrl }));
+    const photo = latest.profile_photo?.status === 'approved' ? latest.profile_photo.fileUrl : driver.userId?.avatarUrl || null;
+
+    const reviews = await Review.find({ toDriver: driver._id, reviewType: 'rider_to_driver' }).sort({ createdAt: -1 }).limit(30).lean();
+    const tagCounts = {};
+    reviews.forEach((r) => (r.tags || []).forEach((t) => { tagCounts[t] = (tagCounts[t] || 0) + 1; }));
+    const licence = String(driver.licenseNumber || '');
+
+    return res.status(200).json(new apiResponse(200, {
+        _id: driver._id,
+        role,
+        name: driver.userId?.name || 'Driver',
+        phone: driver.userId?.phone || null,
+        gender: driver.userId?.gender || null,
+        photo,
+        memberSince: driver.createdAt,
+        approved: driver.status === 'approved',
+        level: levelFor(driver.totalRides),
+        rating: driver.rating || 0,
+        totalRatings: driver.totalRatings || 0,
+        totalRides: driver.totalRides || 0,
+        cancelledRides: driver.cancelledRides || 0,
+        vehicle: {
+            type: driver.vehicleType, plate: driver.vehiclePlate, model: driver.vehicleModel,
+            color: driver.vehicleColor, year: driver.vehicleYear, photos,
+        },
+        licence: {
+            number: licence.length > 4 ? `${'•'.repeat(Math.min(licence.length - 4, 6))}${licence.slice(-4)}` : licence || null,
+            expiry: driver.licenseExpiry || null,
+            expired: driver.licenseExpiry ? new Date(driver.licenseExpiry).getTime() < now : false,
+        },
+        documents,
+        onThisPlan: {
+            missedRides: (plan.noShows || []).filter((n) => n.who === 'driver' && String(n.driver) === id).length,
+            daysCovered: (plan.dayCovers || []).filter((c) => String(c.coverDriver) === id).length,
+        },
+        reviews: {
+            topTags: Object.entries(tagCounts).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([tag, n]) => ({ tag, n })),
+            recent: reviews.slice(0, 10).map((r) => ({ rating: r.rating, tags: r.tags || [], comment: r.comment || null, at: r.createdAt })),
+        },
+    }, 'Driver profile'));
+});
+
+export { skipDay, unskipDay, reportDriverNoShow, getPlanDriverProfile };
 export { getMySubscriptions, quoteSubscription, createSubscription, getSubscriptionById, cancelSubscription, pauseSubscription, resumeSubscription };
