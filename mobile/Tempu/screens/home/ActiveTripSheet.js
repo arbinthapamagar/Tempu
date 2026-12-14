@@ -221,7 +221,8 @@ export default function ActiveTripSheet({
             <TripRating
               title="How was your ride?"
               name={driver.name}
-              submit={(rating, comment) => userApi.createReview({ tripId, rating, comment })}
+              about="driver"
+              submit={(rating, comment, tags) => userApi.createReview({ tripId, rating, comment, tags })}
               onDone={onComplete}
             />
           ) : (

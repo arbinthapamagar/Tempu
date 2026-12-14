@@ -5,9 +5,10 @@ import { User } from '../../models/user.model.js';
 import { apiError } from '../../utils/apiError.js';
 import { apiResponse } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
+import { cleanTags } from '../../utils/reviewTags.js';
 
 const createReview = asyncHandler(async (req, res) => {
-    const { tripId, rating, comment } = req.body;
+    const { tripId, rating, comment, tags } = req.body;
     if (!tripId || !rating) throw new apiError(400, 'Trip ID and rating are required');
     if (rating < 1 || rating > 5) throw new apiError(400, 'Rating must be between 1 and 5');
 
@@ -32,6 +33,7 @@ const createReview = asyncHandler(async (req, res) => {
         toDriver: trip.driverId,
         rating: score,
         comment: comment || null,
+        tags: cleanTags('rider_to_driver', tags),
         reviewType: 'rider_to_driver',
     });
 
@@ -77,7 +79,7 @@ const getMyReviews = asyncHandler(async (req, res) => {
 });
 
 const driverCreateReview = asyncHandler(async (req, res) => {
-    const { tripId, rating, comment } = req.body;
+    const { tripId, rating, comment, tags } = req.body;
     if (!tripId || !rating) throw new apiError(400, 'Trip ID and rating are required');
     if (rating < 1 || rating > 5) throw new apiError(400, 'Rating must be between 1 and 5');
 
@@ -102,6 +104,7 @@ const driverCreateReview = asyncHandler(async (req, res) => {
         toUser: trip.userId,
         rating: score,
         comment: comment || null,
+        tags: cleanTags('driver_to_rider', tags),
         reviewType: 'driver_to_rider',
     });
 

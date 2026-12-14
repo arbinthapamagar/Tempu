@@ -337,7 +337,8 @@ function ActiveTrip({ trip, coords, advancing, onAdvance, onFinish, onNavigate, 
             <TripRating
               title="Rate the rider"
               name={trip.userId?.name}
-              submit={(rating, comment) => userApi.driverCreateReview({ tripId: trip._id, rating, comment })}
+              about="rider"
+              submit={(rating, comment, tags) => userApi.driverCreateReview({ tripId: trip._id, rating, comment, tags })}
               onDone={onFinish}
             />
           </View>
