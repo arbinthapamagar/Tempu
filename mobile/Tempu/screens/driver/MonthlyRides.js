@@ -55,8 +55,8 @@ const callNumber = (phone) => {
 function runLegs(runs) {
   const legs = [];
   (runs || []).forEach((r, i) => {
-    if (r.goTime) legs.push({ key: `${i}-go`, run: r, time: r.goTime, from: r.pickup, to: r.dropoff, leg: 'Going' });
-    if (r.returnTime) legs.push({ key: `${i}-back`, run: r, time: r.returnTime, from: r.dropoff, to: r.pickup, leg: 'Return' });
+    if (r.goTime) legs.push({ key: `${i}-go`, id: 'go', run: r, time: r.goTime, from: r.pickup, to: r.dropoff, leg: 'Going' });
+    if (r.returnTime) legs.push({ key: `${i}-back`, id: 'return', run: r, time: r.returnTime, from: r.dropoff, to: r.pickup, leg: 'Return' });
     if (!r.goTime && !r.returnTime) legs.push({ key: `${i}`, run: r, time: '', from: r.pickup, to: r.dropoff, leg: '' });
   });
   return legs.sort((a, b) => toMin(a.time) - toMin(b.time));
@@ -64,9 +64,54 @@ function runLegs(runs) {
 
 /* ---------------- Rides (today / tomorrow) ---------------- */
 
-function RunCard({ leg }) {
+const SKIP_TEXT = { sick: 'is sick', holiday: 'is on holiday', other: 'is not riding' };
+
+// Minutes since midnight, Nepal time.
+function nepalMinutes() {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kathmandu', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const get = (t) => Number(parts.find((p) => p.type === t)?.value);
+  return get('hour') * 60 + get('minute');
+}
+
+function RunCard({ leg, today, onChanged }) {
   const { run } = leg;
   const bookerPhone = run.booker?.phone && run.booker.phone !== run.riderPhone ? run.booker.phone : null;
+  const who = run.riderName || 'The rider';
+  const skipped = (run.skipped || []).includes(leg.id);
+  const noShow = (run.riderNoShow || []).includes(leg.id);
+  // "Rider didn't come" from the ride time on, today only.
+  const canReport = today && !skipped && !noShow && leg.time && nepalMinutes() >= toMin(leg.time);
+
+  const reportNoShow = () => {
+    Alert.alert(`${who} didn't come?`, 'Only after waiting about 10 minutes at the pickup. The passenger will be told.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Report',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await userApi.reportSubscriptionRiderNoShow(run.subscriptionId, leg.id);
+            onChanged?.();
+          } catch (e) {
+            Alert.alert('Could not save', e?.message || 'Please try again.');
+          }
+        },
+      },
+    ]);
+  };
+
+  if (skipped) {
+    return (
+      <View style={[styles.card, styles.skippedCard]}>
+        <View style={styles.runTop}>
+          <Text style={[styles.runTime, styles.struck]}>{leg.time || '--:--'}</Text>
+          {leg.leg ? <Text style={styles.legLabel}>{leg.leg}</Text> : null}
+        </View>
+        <Text style={styles.skippedText}>No ride: {who} {SKIP_TEXT[run.skipReason] || 'is not riding'}</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.card}>
       <View style={styles.runTop}>
@@ -115,6 +160,13 @@ function RunCard({ leg }) {
             onPress={() => openGoogleMaps({ to: leg.to, vehicle: 'tuktuk' })} />
         ) : null}
       </View>
+      {noShow ? (
+        <Text style={styles.noShowDone}>Marked: {who} didn't come</Text>
+      ) : canReport ? (
+        <Pressable onPress={reportNoShow} hitSlop={6} style={styles.noShowBtn}>
+          <Text style={styles.noShowText}>Rider didn't come?</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -267,7 +319,7 @@ function RidesPart() {
       ) : !data?.off && legs.length === 0 ? (
         <Text style={[styles.muted, styles.empty]}>No monthly rides {dayWord}.</Text>
       ) : !data?.off ? (
-        legs.map((l) => <RunCard key={l.key} leg={l} />)
+        legs.map((l) => <RunCard key={l.key} leg={l} today={day === 0} onChanged={load} />)
       ) : null}
 
       {data && !data.off ? (
@@ -658,6 +710,12 @@ const styles = StyleSheet.create({
 
   runTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   runTime: { ...type.h2, color: colors.text },
+  skippedCard: { opacity: 0.7, backgroundColor: colors.surfaceMuted },
+  struck: { textDecorationLine: 'line-through', color: colors.textMuted },
+  skippedText: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
+  noShowBtn: { alignSelf: 'center', marginTop: spacing.md, paddingVertical: spacing.xs },
+  noShowText: { ...type.small, color: colors.textMuted, textDecorationLine: 'underline' },
+  noShowDone: { ...type.small, color: colors.warn || colors.textMuted, marginTop: spacing.md, textAlign: 'center' },
   routeBox: { gap: 6, marginTop: spacing.sm },
   routeLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   dot: { width: 8, height: 8, borderRadius: 4 },

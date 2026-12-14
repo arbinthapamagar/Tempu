@@ -16,6 +16,7 @@ import { colors } from '../theme/colors';
 import { radius, spacing, type } from '../theme';
 import PlanSignup, { PURPOSES, WEEKDAYS } from './subscription/PlanSignup';
 import { timeLabel } from './subscription/TimePicker';
+import SkipDaySheet from './subscription/SkipDaySheet';
 
 const PLAN_FEATURES = [
   'Same Tempu driver every day',
@@ -52,11 +53,14 @@ function todayLine(sub) {
   const t = sub.today;
   if (!t) return null;
   if (sub.status !== 'active' || !t.running) return 'No ride today';
+  const legsCount = sub.dropoffTime ? 2 : 1;
+  if (t.skipped?.length >= legsCount) return 'No ride today: you skipped it';
   if (t.finding) return sub.primaryDriver ? 'Today: finding a replacement driver' : 'Today: finding your driver';
   const who = t.driver ? `${t.driver.name || 'Driver'}${t.driver.vehiclePlate ? ` (${t.driver.vehiclePlate})` : ''}` : null;
   const why = { sick: 'is sick', personal: 'is away', vehicle_issue: 'has a vehicle problem' }[t.reason] || 'is off';
-  if (t.covering) return `Today your usual driver ${why} - ${who || 'a backup driver'} is covering`;
-  return who ? `Today: ${who}` : 'Ride today';
+  const partly = t.skipped?.length ? ` (${t.skipped[0] === 'go' ? 'going' : 'return'} ride skipped)` : '';
+  if (t.covering) return `Today your usual driver ${why}: ${who || 'a backup driver'} is covering${partly}`;
+  return who ? `Today: ${who}${partly}` : `Ride today${partly}`;
 }
 
 function formatDate(value) {
@@ -174,6 +178,7 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
             activeSubs.map((sub, i) => (
               <View key={sub._id} style={i > 0 && styles.subGap}>
                 <ActiveSubscription
+                  onChanged={load}
                   sub={sub}
                   onPause={() => handlePause(sub._id)}
                   onResume={() => handleResume(sub._id)}
@@ -200,8 +205,48 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
 
 // One plan as a compact card: the essentials up top, the rest behind
 // "Show details".
-function ActiveSubscription({ sub, onPause, onResume, onCancel }) {
+function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
   const [open, setOpen] = useState(false);
+  const [skipOpen, setSkipOpen] = useState(false);
+  const skips = sub.upcomingSkips || [];
+  const lateLegs = sub.today?.driverLateLegs || [];
+
+  const undoSkip = (date) => {
+    Alert.alert('Ride that day after all?', 'Your driver will be told you are riding.', [
+      { text: 'No', style: 'cancel' },
+      {
+        text: 'Yes, I\'m riding',
+        onPress: async () => {
+          try {
+            await userApi.unskipSubscriptionDay(sub._id, date);
+            onChanged?.();
+          } catch (e) {
+            Alert.alert('Could not undo', e?.message || 'Please try again.');
+          }
+        },
+      },
+    ]);
+  };
+
+  // "Driver didn't come": shown 15 min after a ride's time if nobody came.
+  const driverLate = (leg) => {
+    Alert.alert('Driver didn\'t come?', 'We\'ll tell the Tempu office right away and add a free day to your plan.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Report',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await userApi.reportSubscriptionDriverNoShow(sub._id, leg);
+            Alert.alert('Reported', res?.message || 'The office has been told.');
+            onChanged?.();
+          } catch (e) {
+            Alert.alert('Could not report', e?.message || 'Please try again.');
+          }
+        },
+      },
+    ]);
+  };
   const labels = routeLabels(sub);
   const isOld = sub.plan === 'parent';
   const primary = sub.primaryDriver;
@@ -233,6 +278,26 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel }) {
         </View>
       )}
 
+      {lateLegs.map((leg) => (
+        <Pressable key={leg} style={styles.lateBtn} onPress={() => driverLate(leg)}>
+          <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
+          <Text style={styles.lateText}>Driver didn't come for the {leg === 'go' ? 'going' : 'return'} ride?</Text>
+        </Pressable>
+      ))}
+
+      {skips.map((k) => (
+        <View key={k.date} style={styles.skipRow}>
+          <Ionicons name="close-circle-outline" size={16} color={colors.textMuted} />
+          <Text style={styles.skipText} numberOfLines={1}>
+            {formatDate(k.date)} · {k.legs === 'both' ? 'no ride' : k.legs === 'go' ? 'no going ride' : 'no return ride'}
+            {k.extended ? ' · +1 day' : ''}
+          </Text>
+          <Pressable onPress={() => undoSkip(k.date)} hitSlop={8}>
+            <Text style={styles.undoText}>Undo</Text>
+          </Pressable>
+        </View>
+      ))}
+
       <View style={styles.driverRow}>
         <Ionicons name={primary ? 'person-circle-outline' : 'time-outline'} size={22} color={colors.textMuted} />
         <View style={{ flex: 1 }}>
@@ -258,6 +323,12 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel }) {
         <Text style={styles.boxPrice}>
           Rs {sub.monthlyPrice?.toLocaleString()}<Text style={styles.boxPer}> /month · until {formatDate(sub.endDate)}</Text>
         </Text>
+        {sub.status === 'active' && (
+          <Pressable onPress={() => setSkipOpen(true)} hitSlop={8} style={[styles.moreBtn, { marginRight: spacing.md }]}>
+            <Ionicons name="calendar-clear-outline" size={14} color={colors.primary} />
+            <Text style={styles.moreText}>Skip a day</Text>
+          </Pressable>
+        )}
         <Pressable onPress={() => setOpen((o) => !o)} hitSlop={8} style={styles.moreBtn}>
           <Text style={styles.moreText}>{open ? 'Hide' : 'Details'}</Text>
           <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.primary} />
@@ -276,6 +347,9 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel }) {
             <Row key={`${c.date}-${i}`} label={formatDate(c.date)} value={c.covered ? 'Backup driver covering' : 'Finding a cover driver'} />
           ))}
           <Row label="Started" value={formatDate(sub.startDate)} />
+          {sub.counts ? (
+            <Row label="Skipped / no-shows" value={`${sub.counts.skipped} skipped · you missed ${sub.counts.riderNoShows} · driver missed ${sub.counts.driverNoShows}`} />
+          ) : null}
           <Row label="Missed days" value={String(sub.missedDays?.length ?? 0)} last />
 
           <View style={styles.actionRow}>
@@ -288,6 +362,7 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel }) {
           </View>
         </View>
       )}
+      <SkipDaySheet sub={sub} visible={skipOpen} onClose={() => setSkipOpen(false)} onDone={onChanged} />
     </View>
   );
 }
@@ -384,7 +459,12 @@ const styles = StyleSheet.create({
   boxFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.divider },
   boxPrice: { ...type.bodyBold, color: colors.text, flex: 1 },
   boxPer: { ...type.small, color: colors.textMuted },
-  moreBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  moreBtn: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  lateBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderRadius: radius.md, backgroundColor: colors.dangerSoft },
+  lateText: { ...type.caption, color: colors.danger, flex: 1 },
+  skipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  skipText: { ...type.small, color: colors.textMuted, flex: 1 },
+  undoText: { ...type.caption, color: colors.primary },
   moreText: { ...type.caption, color: colors.primary },
   details: { marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, borderTopWidth: 1, borderTopColor: colors.divider },
   actionRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.lg },

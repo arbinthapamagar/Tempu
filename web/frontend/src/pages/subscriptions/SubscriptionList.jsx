@@ -254,6 +254,9 @@ function SubscriptionDetail({ row, onAssign }) {
           <span>Booked by <span className="text-gray-800">{sub.userId?.name}</span> {sub.userId?.phone}</span>
           {sub.riderPhone && <span>Rider phone <span className="text-gray-800">{sub.riderPhone}</span></span>}
           {extra.map(({ label, value }) => <span key={label}>{label} <span className="text-gray-800">{value}</span></span>)}
+          <span>Skipped <span className="text-gray-800">{(sub.skips || []).length}</span></span>
+          <span>Rider no-shows <span className="text-gray-800">{(sub.noShows || []).filter((n) => n.who === 'rider').length}</span></span>
+          <span>Driver no-shows <span className={cn('text-gray-800', (sub.noShows || []).some((n) => n.who === 'driver') && 'text-red-600 font-semibold')}>{(sub.noShows || []).filter((n) => n.who === 'driver').length}</span></span>
         </div>
       </div>
 

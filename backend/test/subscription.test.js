@@ -119,3 +119,55 @@ test('addHistory appends and keeps the last 200', () => {
     assert.equal(plan.history.at(-1).action, 'new');
     assert.equal(plan.history[0].action, '1');
 });
+
+import { checkSkip, minutesUntil, skippedLegs, creditsUsed, shiftEnd, nepalNow } from '../src/utils/subscriptionMatch.js';
+
+const skipPlan = (extra = {}) => ({ status: 'active', days: [0, 1, 2, 3, 4, 5], pickupTime: '07:30', dropoffTime: '15:30', endDate: new Date('2027-01-31'), skips: [], ...extra });
+const at = (date, hhmm) => ({ date, minutes: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) });
+
+test('nepalNow is UTC+5:45', () => {
+    assert.deepEqual(nepalNow(new Date('2026-12-14T00:00:00Z')), { date: '2026-12-14', minutes: 5 * 60 + 45 });
+});
+
+test('skip: whole day in time adds a day', () => {
+    const r = checkSkip(skipPlan(), '2026-12-15', 'both', at('2026-12-14', '20:00'));
+    assert.equal(r.ok, true); assert.equal(r.legs, 'both'); assert.equal(r.extend, true);
+});
+
+test('skip: needs 1 hour notice for each leg', () => {
+    assert.equal(checkSkip(skipPlan(), '2026-12-15', 'both', at('2026-12-15', '06:45')).ok, false);
+    assert.equal(checkSkip(skipPlan(), '2026-12-15', 'go', at('2026-12-15', '06:29')).ok, true);
+    // Going ride already done, the return can still be skipped.
+    const r = checkSkip(skipPlan(), '2026-12-15', 'return', at('2026-12-15', '09:00'));
+    assert.equal(r.ok, true); assert.equal(r.extend, false);
+});
+
+test('skip: one-way plan "both" means the one ride, and gets a day', () => {
+    const r = checkSkip(skipPlan({ dropoffTime: null }), '2026-12-15', 'both', at('2026-12-14', '20:00'));
+    assert.equal(r.legs, 'both'); assert.equal(r.extend, true);
+    assert.equal(checkSkip(skipPlan({ dropoffTime: null }), '2026-12-15', 'return', at('2026-12-14', '20:00')).ok, false);
+});
+
+test('skip: no ride on Saturday, not after the end, not paused', () => {
+    assert.equal(checkSkip(skipPlan(), '2026-12-19', 'both', at('2026-12-14', '20:00')).ok, false);
+    assert.equal(checkSkip(skipPlan({ endDate: new Date('2026-12-14') }), '2026-12-15', 'both', at('2026-12-14', '20:00')).ok, false);
+    assert.equal(checkSkip(skipPlan({ status: 'paused' }), '2026-12-15', 'both', at('2026-12-14', '20:00')).ok, false);
+});
+
+test('skip: only 4 days a month are added back', () => {
+    const skips = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((date) => ({ date, legs: 'both', extended: true }));
+    const p = skipPlan({ skips });
+    assert.equal(creditsUsed(p, '2026-12-20'), 4);
+    const r = checkSkip(p, '2026-12-20', 'both', at('2026-12-14', '20:00'));
+    assert.equal(r.ok, true); assert.equal(r.extend, false);
+    assert.equal(checkSkip(p, '2027-01-04', 'both', at('2026-12-14', '20:00')).extend, true);
+});
+
+test('skippedLegs, minutesUntil, shiftEnd', () => {
+    const p = skipPlan({ skips: [{ date: '2026-12-15', legs: 'return' }] });
+    assert.deepEqual(skippedLegs(p, '2026-12-15'), ['return']);
+    assert.deepEqual(skippedLegs(p, '2026-12-16'), []);
+    assert.equal(minutesUntil(p, '2026-12-15', 'go', at('2026-12-15', '07:50')), -20);
+    shiftEnd(p, 1);
+    assert.equal(p.endDate.toISOString().slice(0, 10), '2027-02-01');
+});

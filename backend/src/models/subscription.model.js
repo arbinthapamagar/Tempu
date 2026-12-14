@@ -125,6 +125,30 @@ const subscriptionSchema = new mongoose.Schema(
             type: Number,
             required: true,
         },
+        // Days the passenger said "no ride" (sick, holiday...). legs: both, go or return.
+        // extended: the plan's end date was pushed back a day for it.
+        skips: [
+            {
+                _id: false,
+                date: { type: String, required: true }, // YYYY-MM-DD, Nepal time
+                legs: { type: String, enum: ['both', 'go', 'return'], default: 'both' },
+                reason: { type: String, enum: ['sick', 'holiday', 'other'], default: 'other' },
+                extended: { type: Boolean, default: false },
+                at: { type: Date, default: Date.now },
+            },
+        ],
+        // Rides where someone didn't turn up. who: 'rider' (driver reported) or
+        // 'driver' (passenger reported; plan gets a free day).
+        noShows: [
+            {
+                _id: false,
+                date: { type: String, required: true },
+                leg: { type: String, enum: ['go', 'return'], required: true },
+                who: { type: String, enum: ['rider', 'driver'], required: true },
+                driver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', default: null },
+                at: { type: Date, default: Date.now },
+            },
+        ],
         missedDays: {
             type: [Date],
             default: [],

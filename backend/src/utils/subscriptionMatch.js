@@ -152,3 +152,71 @@ export function timesClash(a, b, windowMin = 45) {
 export function clashWith(plan, others) {
     return (others || []).find((o) => String(o._id) !== String(plan._id) && timesClash(plan, o)) || null;
 }
+
+// ---- Passenger skip days and no-shows ----
+export const SKIP_NOTICE_MIN = 60; // skip at least 1 hour before the ride
+export const SKIP_CREDITS_PER_MONTH = 4; // whole-day skips added back each month
+export const DRIVER_LATE_MIN = 15; // "driver didn't come" after this many minutes
+
+// Nepal date and minutes since midnight right now.
+export function nepalNow(d = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: NEPAL_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+    const get = (t) => Number(parts.find((p) => p.type === t)?.value);
+    return { date: nepalDate(d), minutes: get('hour') * 60 + get('minute') };
+}
+
+// The ride times a plan has: go always, return only for round trips.
+export function legsOf(plan) {
+    return plan.dropoffTime ? ['go', 'return'] : ['go'];
+}
+
+export function legTime(plan, leg) {
+    return minutesOf(leg === 'return' ? plan.dropoffTime : plan.pickupTime);
+}
+
+// Minutes from now until a leg on `date` (negative once it has passed).
+// Days are whole: anything after today is far enough away.
+export function minutesUntil(plan, date, leg, now = nepalNow()) {
+    if (date > now.date) return Infinity;
+    if (date < now.date) return -Infinity;
+    const t = legTime(plan, leg);
+    return t == null ? -Infinity : t - now.minutes;
+}
+
+// Which legs a skip covers. "both" on a one-way plan is just "go".
+export function skipLegs(plan, legs) {
+    const all = legsOf(plan);
+    if (legs === 'both') return all;
+    return all.includes(legs) ? [legs] : [];
+}
+
+export function skippedLegs(plan, date) {
+    const s = (plan.skips || []).find((x) => x.date === date);
+    return s ? skipLegs(plan, s.legs) : [];
+}
+
+// How many skips this month already pushed the end date back.
+export function creditsUsed(plan, date) {
+    const month = date.slice(0, 7);
+    return (plan.skips || []).filter((x) => x.extended && x.date.slice(0, 7) === month).length;
+}
+
+// Can the passenger skip these legs now, and does the plan get a day back?
+// Returns { ok, error, legs, extend }.
+export function checkSkip(plan, date, legs, now = nepalNow()) {
+    if (plan.status !== 'active') return { ok: false, error: 'Only an active plan can skip days' };
+    if (!runsOn(plan, date)) return { ok: false, error: 'There is no ride that day' };
+    if (new Date(`${date}T00:00:00Z`) > new Date(plan.endDate)) return { ok: false, error: 'That day is after the plan ends' };
+    const want = skipLegs(plan, legs);
+    if (!want.length) return { ok: false, error: 'This plan has no return ride' };
+    const late = want.find((l) => minutesUntil(plan, date, l, now) < SKIP_NOTICE_MIN);
+    if (late) return { ok: false, error: `Too late to skip the ${late === 'go' ? 'going' : 'return'} ride. Skip at least 1 hour before.` };
+    const whole = want.length === legsOf(plan).length;
+    const extend = whole && creditsUsed(plan, date) < SKIP_CREDITS_PER_MONTH;
+    return { ok: true, legs: want.length === legsOf(plan).length ? 'both' : want[0], extend, whole };
+}
+
+// Adds (or removes, with -1) whole days to the plan's end date.
+export function shiftEnd(plan, days) {
+    plan.endDate = new Date(new Date(plan.endDate).getTime() + days * 864e5);
+}

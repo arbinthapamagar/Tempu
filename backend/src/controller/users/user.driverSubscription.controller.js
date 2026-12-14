@@ -6,8 +6,8 @@ import { DriverAvailability } from '../../models/driverAvaibility.mdoel.js';
 import { apiError } from '../../utils/apiError.js';
 import { apiResponse } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
-import { nepalDate, isDateString, minutesOf, runsOn, PLAN_VEHICLE } from '../../utils/subscriptionMatch.js';
-import { coverDay, uncoverDay } from '../../utils/subscriptionCover.js';
+import { nepalDate, isDateString, minutesOf, runsOn, PLAN_VEHICLE, skippedLegs, legsOf, minutesUntil, nepalNow, addHistory } from '../../utils/subscriptionMatch.js';
+import { coverDay, uncoverDay, notifyParent } from '../../utils/subscriptionCover.js';
 
 const OFF_REASONS = ['sick', 'personal', 'vehicle_issue', 'other'];
 
@@ -140,6 +140,11 @@ const getSubscriptionRuns = asyncHandler(async (req, res) => {
             goTime: p.pickupTime,
             returnTime: p.dropoffTime,
             booker: { name: p.userId?.name, phone: p.userId?.phone },
+            // Rides the passenger said "no ride" for, and rides already
+            // marked "rider didn't come".
+            skipped: skippedLegs(p, date),
+            skipReason: (p.skips || []).find((x) => x.date === date)?.reason || null,
+            riderNoShow: (p.noShows || []).filter((n) => n.date === date && n.who === 'rider').map((n) => n.leg),
         });
     }
     runs.sort((a, b) => (minutesOf(a.goTime) ?? 9999) - (minutesOf(b.goTime) ?? 9999));
@@ -178,4 +183,28 @@ const cancelDayOff = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, { date, restored }, 'Back on for the day'));
 });
 
+// "Rider didn't come": from the ride time on, today only. The day counts as
+// used and the passenger is told.
+const reportRiderNoShow = asyncHandler(async (req, res) => {
+    const driver = await myDriver(req);
+    const date = nepalDate();
+    const leg = req.body?.leg === 'return' ? 'return' : 'go';
+    const plan = await Subscription.findById(req.body?.subscriptionId);
+    if (!plan || plan.status !== 'active' || !runsOn(plan, date) || !legsOf(plan).includes(leg)) throw new apiError(404, 'No such ride today');
+    const cover = (plan.dayCovers || []).find((c) => c.date === date);
+    const drives = cover ? cover.coverDriver : plan.primaryDriver;
+    if (String(drives) !== String(driver._id)) throw new apiError(403, 'This is not your ride today');
+    if (skippedLegs(plan, date).includes(leg)) throw new apiError(400, 'The rider already skipped this ride');
+    if ((plan.noShows || []).some((n) => n.date === date && n.leg === leg)) throw new apiError(400, 'Already reported');
+    if (minutesUntil(plan, date, leg, nepalNow()) > 0) throw new apiError(400, 'You can report this from the ride time');
+
+    const name = (await Driver.findById(driver._id).populate('userId', 'name'))?.userId?.name || 'The driver';
+    plan.noShows.push({ date, leg, who: 'rider', driver: driver._id });
+    addHistory(plan, { action: `${date}: rider didn't come for the ${leg === 'go' ? 'going' : 'return'} ride (reported by ${name})`, by: 'driver', byName: name });
+    await plan.save();
+    await notifyParent(plan, 'Missed monthly ride', `${name} waited but ${plan.riderName || plan.childName || 'the rider'} didn't come for the ${leg === 'go' ? 'going' : 'return'} ride today. Use "Skip a day" next time so the day is added back.`);
+    return res.status(200).json(new apiResponse(200, { date, leg }, 'Saved. The passenger has been told.'));
+});
+
+export { reportRiderNoShow };
 export { getSubscriptionSettings, updateSubscriptionSettings, getSubscriptionRuns, reportDayOff, cancelDayOff };
