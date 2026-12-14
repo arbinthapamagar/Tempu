@@ -106,7 +106,7 @@ export default function RatingCard({ agent, busy, onSubmit }) {
 const styles = StyleSheet.create({
   card: {
     marginTop: spacing.lg, padding: spacing.lg, alignItems: 'center',
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border,
   },
   avatar: { width: 64, height: 64, borderRadius: 32, marginBottom: spacing.sm, backgroundColor: colors.surfaceMuted },
   avatarFallback: { alignItems: 'center', justifyContent: 'center' },
@@ -114,7 +114,7 @@ const styles = StyleSheet.create({
   title: { ...type.body, color: colors.text, fontFamily: fonts.bodyBold, textAlign: 'center' },
   designation: { ...type.caption, color: colors.textMuted, marginBottom: spacing.md },
   stars: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm },
-  subtitle: { ...type.caption, color: colors.primary, fontFamily: fonts.bodyBold, marginTop: spacing.sm, marginBottom: spacing.md },
+  subtitle: { ...type.caption, color: colors.primaryDark, fontFamily: fonts.bodyBold, marginTop: spacing.sm, marginBottom: spacing.md },
   tags: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
   chip: {
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 999,
@@ -122,10 +122,10 @@ const styles = StyleSheet.create({
   },
   chipOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   chipText: { ...type.caption, color: colors.textMuted },
-  chipTextOn: { color: colors.primary, fontFamily: fonts.bodyBold },
+  chipTextOn: { color: colors.primaryDark, fontFamily: fonts.bodyBold },
   note: {
     marginTop: spacing.md, alignSelf: 'stretch', minHeight: 64,
-    backgroundColor: colors.surfaceMuted, borderRadius: radius.sm,
+    backgroundColor: colors.surfaceMuted, borderRadius: radius.md,
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
     ...type.body, color: colors.text, textAlignVertical: 'top',
   },

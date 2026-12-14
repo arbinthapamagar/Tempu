@@ -18,6 +18,8 @@ import PlanSignup, { PURPOSES, WEEKDAYS } from './subscription/PlanSignup';
 import { timeLabel } from './subscription/TimePicker';
 import SkipDaySheet from './subscription/SkipDaySheet';
 import PlanDriverProfile from './subscription/PlanDriverProfile';
+import LiveRide from './subscription/LiveRide';
+import PlanPitch from './subscription/PlanPitch';
 
 const PLAN_FEATURES = [
   'Same Tempu driver every day',
@@ -171,7 +173,7 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
         {signingUp ? (
-          <PlanSignup onDone={onSignedUp} onCancel={() => setSigningUp(false)} />
+          <PlanSignup onDone={onSignedUp} onCancel={() => setSigningUp(false)} showPitch={signingUp !== 'noPitch'} />
         ) : tab === 'active' ? (
           loading ? (
             <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
@@ -189,10 +191,10 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
             ))
           ) : (
             <View style={styles.emptyWrap}>
-              <Text style={styles.emptyTitle}>No active plan</Text>
-              <Text style={styles.emptySub}>Browse plans to get started.</Text>
-              <Pressable style={styles.browseCta} onPress={() => setTab('browse')}>
-                <Text style={styles.browseCtaText}>Browse plans</Text>
+              <Text style={styles.emptyTitle}>No plan yet</Text>
+              <PlanPitch style={styles.emptyPitch} />
+              <Pressable style={styles.browseCta} onPress={() => setSigningUp('noPitch')}>
+                <Text style={styles.browseCtaText}>Get a monthly plan</Text>
               </Pressable>
             </View>
           )
@@ -285,6 +287,8 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
         </Pressable>
       )}
 
+      {sub.status === 'active' ? <LiveRide sub={sub} /> : null}
+
       {lateLegs.map((leg) => (
         <Pressable key={leg} style={styles.lateBtn} onPress={() => driverLate(leg)}>
           <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
@@ -334,13 +338,13 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
         </Text>
         {sub.status === 'active' && (
           <Pressable onPress={() => setSkipOpen(true)} hitSlop={8} style={[styles.moreBtn, { marginRight: spacing.md }]}>
-            <Ionicons name="calendar-clear-outline" size={14} color={colors.primary} />
+            <Ionicons name="calendar-clear-outline" size={14} color={colors.text} />
             <Text style={styles.moreText}>Skip a day</Text>
           </Pressable>
         )}
         <Pressable onPress={() => setOpen((o) => !o)} hitSlop={8} style={styles.moreBtn}>
           <Text style={styles.moreText}>{open ? 'Hide' : 'Details'}</Text>
-          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.primary} />
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.text} />
         </Pressable>
       </View>
 
@@ -426,78 +430,80 @@ const styles = StyleSheet.create({
   headerTitle: { ...type.h2, color: colors.text },
 
   tabs: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
-  tab: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm + 2, borderRadius: radius.sm, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
-  tabActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  tab: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm + 2, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  tabActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   tabText: { ...type.caption, color: colors.textMuted },
-  tabTextActive: { color: '#fff' },
+  tabTextActive: { color: colors.primaryDark },
 
   scroll: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl + spacing.sm, paddingTop: spacing.xs },
   subBanner: { width: '100%', height: 230, borderRadius: radius.xl, marginBottom: spacing.lg },
 
-  emptyWrap: { alignItems: 'center', paddingTop: 72, paddingHorizontal: spacing.lg },
+  emptyWrap: { paddingTop: spacing.xl },
+  emptyPitch: { marginTop: spacing.sm },
   emptyTitle: { ...type.h1, color: colors.text },
   emptySub: { ...type.body, color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
-  browseCta: { marginTop: spacing.xl, paddingHorizontal: spacing.xxl, paddingVertical: spacing.md + 2, backgroundColor: colors.primary, borderRadius: 12 },
+  browseCta: { marginTop: spacing.xl, paddingHorizontal: spacing.xxl, paddingVertical: spacing.md + 2, backgroundColor: colors.primary, borderRadius: radius.lg, alignItems: 'center' },
   browseCtaText: { ...type.bodyBold, color: '#fff' },
 
-  heroCard: { backgroundColor: colors.primary, borderRadius: radius.md, padding: spacing.xl, marginBottom: spacing.xl },
+  // Charcoal hero, price in orange.
+  heroCard: { backgroundColor: colors.surfaceDark, borderRadius: radius.xl, padding: spacing.xl, marginBottom: spacing.xl },
   heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  heroPlanPill: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 1, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.20)' },
+  heroPlanPill: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 1, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.12)' },
   heroPlanPillText: { ...type.eyebrow, color: '#fff' },
-  heroStatus: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 1, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.20)' },
+  heroStatus: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 1, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.12)' },
   heroStatusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#fff' },
   heroStatusText: { ...type.micro, color: '#fff', textTransform: 'capitalize' },
   heroTitle: { ...type.display, color: '#fff', marginTop: spacing.lg },
-  heroTagline: { ...type.body, color: 'rgba(255,255,255,0.82)', marginTop: spacing.xs },
-  heroPrice: { color: '#fff', fontSize: 32, fontFamily: type.display.fontFamily, marginTop: spacing.md, letterSpacing: -1 },
+  heroTagline: { ...type.body, color: 'rgba(255,255,255,0.7)', marginTop: spacing.xs },
+  heroPrice: { color: colors.primary, fontSize: 32, fontFamily: type.display.fontFamily, marginTop: spacing.md, letterSpacing: -1 },
   heroPer: { fontSize: 14, fontFamily: type.bodyBold.fontFamily },
-  heroRenewsPill: { alignSelf: 'flex-start', marginTop: spacing.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 2, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.18)' },
-  heroRenews: { ...type.caption, color: '#fff' },
+  heroRenewsPill: { alignSelf: 'flex-start', marginTop: spacing.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 2, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.10)' },
+  heroRenews: { ...type.caption, color: 'rgba(255,255,255,0.85)' },
 
-  sectionTitle: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.md },
+  sectionTitle: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xxl, marginBottom: spacing.md, paddingHorizontal: spacing.xs },
   card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, overflow: 'hidden' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md + 2, borderBottomWidth: 1, borderBottomColor: colors.divider },
   rowLast: { borderBottomWidth: 0 },
   rowLabel: { ...type.small, color: colors.textMuted },
   rowValue: { ...type.bodyBold, color: colors.text, flexShrink: 1, textAlign: 'right' },
 
-  planBox: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
+  planBox: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.sm + 2 },
   boxTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   boxTitle: { ...type.h2, color: colors.text, flex: 1 },
-  statusPill: { paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(21,128,61,0.10)' },
+  statusPill: { paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.successSoft },
   statusPillPaused: { backgroundColor: colors.surfaceMuted },
   statusText: { ...type.micro, color: colors.success, textTransform: 'capitalize' },
   statusTextPaused: { color: colors.textMuted },
   boxRoute: { ...type.bodyBold, color: colors.text },
   boxTimes: { ...type.small, color: colors.textMuted },
   boxFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.divider },
-  boxPrice: { ...type.bodyBold, color: colors.text, flex: 1 },
+  boxPrice: { ...type.bodyBold, color: colors.primary, flex: 1 },
   boxPer: { ...type.small, color: colors.textMuted },
   moreBtn: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   lateBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderRadius: radius.md, backgroundColor: colors.dangerSoft },
   lateText: { ...type.caption, color: colors.danger, flex: 1 },
   skipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   skipText: { ...type.small, color: colors.textMuted, flex: 1 },
-  undoText: { ...type.caption, color: colors.primary },
-  profileLink: { ...type.caption, color: colors.primary, marginTop: 2 },
-  moreText: { ...type.caption, color: colors.primary },
+  undoText: { ...type.caption, color: colors.text, textDecorationLine: 'underline' },
+  profileLink: { ...type.caption, color: colors.text, marginTop: 2, textDecorationLine: 'underline' },
+  moreText: { ...type.caption, color: colors.text },
   details: { marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, borderTopWidth: 1, borderTopColor: colors.divider },
   actionRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.lg },
-  pauseBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, alignItems: 'center' },
+  pauseBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center' },
   pauseBtnText: { ...type.bodyBold, color: colors.text },
-  cancelBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: 12, backgroundColor: colors.dangerSoft, alignItems: 'center' },
+  cancelBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: radius.lg, backgroundColor: colors.dangerSoft, alignItems: 'center' },
   cancelBtnText: { ...type.bodyBold, color: colors.danger },
 
-  planCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.xl, marginBottom: spacing.lg },
-  planBadge: { alignSelf: 'flex-start', paddingHorizontal: spacing.md, height: 30, borderRadius: 6, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
-  planBadgeText: { ...type.micro, color: colors.primary },
+  planCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: spacing.xl, marginBottom: spacing.lg },
+  planBadge: { alignSelf: 'flex-start', paddingHorizontal: spacing.md, height: 28, borderRadius: radius.pill, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
+  planBadgeText: { ...type.micro, color: colors.primaryDark },
   planName: { ...type.h1, color: colors.text },
   planTag: { ...type.body, color: colors.textMuted, marginTop: spacing.xs },
-  planPrice: { color: colors.text, fontSize: 30, fontFamily: type.display.fontFamily, marginTop: spacing.md, letterSpacing: -0.5 },
+  planPrice: { color: colors.primary, fontSize: 30, fontFamily: type.display.fontFamily, marginTop: spacing.md, letterSpacing: -0.5 },
   planPer: { ...type.caption, color: colors.textMuted, marginTop: spacing.md },
 
   subGap: { marginTop: spacing.md },
-  todayCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderRadius: radius.md, backgroundColor: colors.primarySoft },
+  todayCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 4, borderRadius: radius.md, backgroundColor: colors.primarySoft },
   todayText: { ...type.small, color: colors.text, flex: 1 },
   rowEnd: { marginTop: -1, height: 1, backgroundColor: colors.surface },
   driverRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
@@ -510,6 +516,6 @@ const styles = StyleSheet.create({
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   featureCheck: { color: colors.primary, fontSize: 12, fontFamily: type.bodyBold.fontFamily, width: 22, height: 22, lineHeight: 22, textAlign: 'center', borderRadius: radius.pill, backgroundColor: colors.primarySoft, overflow: 'hidden' },
   featureText: { ...type.small, color: colors.text, flex: 1 },
-  subscribeBtn: { marginTop: spacing.xl, paddingVertical: spacing.md + 2, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center' },
+  subscribeBtn: { marginTop: spacing.xl, paddingVertical: spacing.md + 3, borderRadius: radius.lg, backgroundColor: colors.primary, alignItems: 'center' },
   subscribeBtnText: { ...type.bodyBold, color: '#fff' },
 });

@@ -379,13 +379,13 @@ export default function SupportScreen({ underAppBar, onBack, role }) {
                 <View style={styles.callRow}>
                   {canAudioCall && (
                     <Pressable style={styles.callBtn} onPress={() => startCall(false)}>
-                      <Ionicons name="call" size={16} color={colors.primary} />
+                      <Ionicons name="call" size={16} color={colors.success} />
                       <Text style={styles.callBtnText}>Audio call</Text>
                     </Pressable>
                   )}
                   {canVideoCall && (
                     <Pressable style={styles.callBtn} onPress={() => startCall(true)}>
-                      <Ionicons name="videocam" size={16} color={colors.primary} />
+                      <Ionicons name="videocam" size={16} color={colors.success} />
                       <Text style={styles.callBtnText}>Video call</Text>
                     </Pressable>
                   )}
@@ -414,7 +414,7 @@ export default function SupportScreen({ underAppBar, onBack, role }) {
                         <Ionicons
                           name={m.attachmentType === 'audio' ? 'play-circle' : 'document-attach'}
                           size={16}
-                          color={mine ? '#fff' : colors.primary}
+                          color={mine ? '#fff' : colors.text}
                         />
                         <Text style={[styles.attachText, mine && { color: '#fff' }]} numberOfLines={1}>
                           {m.attachmentType === 'audio' ? 'Voice message' : (m.attachmentName || 'Attachment')}
@@ -551,13 +551,13 @@ function Centered() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { padding: spacing.xl },
+  content: { paddingHorizontal: spacing.xl, paddingVertical: spacing.lg },
   empty: { ...type.body, color: colors.textMuted, textAlign: 'center', marginTop: spacing.xxl },
 
   card: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
-    borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.sm,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1,
+    borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.sm + 2,
   },
   cardTitle: { ...type.body, color: colors.text, fontFamily: fonts.bodyBold },
   cardMeta: { ...type.caption, color: colors.textMuted, marginTop: 2, textTransform: 'capitalize' },
@@ -574,12 +574,13 @@ const styles = StyleSheet.create({
   callRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   callBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: colors.primarySoft, borderRadius: radius.pill,
-    paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
+    backgroundColor: colors.successSoft, borderRadius: radius.pill,
+    paddingHorizontal: spacing.md + 2, paddingVertical: spacing.sm,
   },
-  callBtnText: { ...type.caption, color: colors.primary, fontFamily: fonts.bodyBold },
+  callBtnText: { ...type.caption, color: colors.success, fontFamily: fonts.bodyBold },
   bubble: { borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.sm, maxWidth: '85%' },
-  bubbleMine: { backgroundColor: colors.orange, alignSelf: 'flex-end' },
+  // Own messages in charcoal; orange stays for actions.
+  bubbleMine: { backgroundColor: colors.surfaceDark, alignSelf: 'flex-end' },
   bubbleAdmin: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignSelf: 'flex-start' },
   bubbleSender: { ...type.micro, color: colors.textMuted, marginBottom: 2 },
   bubbleText: { ...type.body, color: colors.text },
@@ -604,7 +605,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md, paddingVertical: 6, alignSelf: 'flex-start', maxWidth: '100%',
   },
   attachChipMine: { backgroundColor: 'rgba(255,255,255,0.18)' },
-  attachText: { ...type.caption, color: colors.primary, fontFamily: fonts.bodyBold, flexShrink: 1 },
+  attachText: { ...type.caption, color: colors.text, fontFamily: fonts.bodyBold, flexShrink: 1 },
   bubbleImage: { width: 200, height: 200, borderRadius: radius.md, marginTop: 6, backgroundColor: colors.surfaceMuted },
 
   previewBar: {
@@ -628,7 +629,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: colors.primarySoft,
   },
-  reopenText: { ...type.caption, color: colors.primary, fontFamily: fonts.bodyBold, flexShrink: 1 },
+  reopenText: { ...type.caption, color: colors.primaryDark, fontFamily: fonts.bodyBold, flexShrink: 1 },
 
   ratedNote: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
   ratedText: { ...type.caption, color: colors.textMuted, flexShrink: 1 },
@@ -644,15 +645,15 @@ const styles = StyleSheet.create({
   closedGhostText: { ...type.caption, color: colors.textMuted, fontFamily: fonts.bodyBold },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalSheet: {
-    backgroundColor: colors.surfaceMuted, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
-    paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl, maxHeight: '90%',
+    backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.xl, maxHeight: '90%',
   },
   modalHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: spacing.sm },
   modalCancel: { alignItems: 'center', paddingVertical: spacing.md, marginTop: spacing.xs },
   modalCancelText: { ...type.caption, color: colors.textMuted, fontFamily: fonts.bodyBold },
   rateCard: {
     marginTop: spacing.lg, padding: spacing.lg, alignItems: 'center',
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border,
   },
   rateTitle: { ...type.body, color: colors.text, fontFamily: fonts.bodyBold, marginBottom: spacing.md },
   starRow: { flexDirection: 'row', alignItems: 'center' },

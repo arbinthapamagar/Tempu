@@ -120,7 +120,7 @@ export default function ActiveTripSheet({
                 {driver.name}
               </Text>
               <View style={styles.ratingPill}>
-                <Ionicons name="star" size={11} color={colors.primary} />
+                <Ionicons name="star" size={11} color={colors.warn} />
                 <Text style={styles.ratingText}>{Number(driver.rating || 0).toFixed(1)}</Text>
               </View>
             </View>
@@ -140,7 +140,7 @@ export default function ActiveTripSheet({
           <>
           <View style={styles.etaRow}>
             <View style={styles.etaPill}>
-              <Ionicons name="time-outline" size={13} color={colors.primary} />
+              <Ionicons name="time-outline" size={13} color={colors.primaryDark} />
               <Text style={styles.etaPillText}>
                 {beforeStart
                   ? arrived ? 'At your pickup' : `Arriving in ${driver.eta} min`
@@ -149,7 +149,7 @@ export default function ActiveTripSheet({
             </View>
           </View>
 
-          {/* Action FABs - call (orange), message, share */}
+          {/* Action FABs - call (green), message, share */}
           <View style={styles.actions}>
             <Pressable
               style={[styles.fab, styles.fabPrimary]}
@@ -170,7 +170,7 @@ export default function ActiveTripSheet({
                 else Alert.alert('Message driver', 'Driver phone number is not available.');
               }}
             >
-              <ChatIcon size={20} color={colors.primary} />
+              <ChatIcon size={20} color={colors.text} />
             </Pressable>
             <Pressable
               style={[styles.fab, styles.fabSurface]}
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
   // Driver card - rounded sheet over the map
   driverCard: {
     backgroundColor: colors.surface,
-    borderRadius: radius.xxl,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.lg,
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  driverInitials: { color: colors.primary, fontSize: 18, fontFamily: fonts.bodyBold },
+  driverInitials: { color: colors.text, fontSize: 18, fontFamily: fonts.bodyBold },
   driverInfo: { flex: 1, gap: 6 },
   driverName: { color: colors.text, fontSize: 17, fontFamily: fonts.bodyBold },
   ratingPill: {
@@ -287,9 +287,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.surfaceMuted,
   },
-  ratingText: { color: colors.primary, fontSize: 12, fontFamily: fonts.bodyBold },
+  ratingText: { color: colors.text, fontSize: 12, fontFamily: fonts.bodyBold },
   vehicleBlock: { alignItems: 'flex-end', gap: 6, maxWidth: '40%' },
   vehicleText: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.bodySemibold },
   plate: {
@@ -310,10 +310,10 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: 6,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
   },
-  etaPillText: { color: colors.primary, fontSize: 13, fontFamily: fonts.bodyBold },
+  etaPillText: { color: colors.primaryDark, fontSize: 13, fontFamily: fonts.bodyBold },
 
   actions: {
     flexDirection: 'row',
@@ -327,9 +327,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fabPrimary: { backgroundColor: colors.primary, ...shadow.fab },
+  fabPrimary: { backgroundColor: colors.success },
   fabSurface: {
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -346,10 +346,10 @@ const styles = StyleSheet.create({
   journeyRow: { flexDirection: 'row', gap: spacing.md },
   journeyTrack: { alignItems: 'center', paddingTop: 5 },
   journeyDot: { width: 12, height: 12, borderRadius: 6 },
-  journeyDotStart: { backgroundColor: colors.primary },
+  journeyDotStart: { backgroundColor: colors.success },
   journeyDotEnd: {
     borderWidth: 2,
-    borderColor: colors.primary,
+    borderColor: colors.text,
     backgroundColor: colors.surface,
   },
   journeyLine: {
@@ -389,13 +389,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemibold,
     maxWidth: '60%',
   },
-  rowValueBold: { fontSize: 16, fontFamily: fonts.bodyBold },
+  rowValueBold: { fontSize: 16, fontFamily: fonts.bodyBold, color: colors.primary },
 
   cancel: {
     marginTop: spacing.md + 2,
     paddingVertical: spacing.md + 2,
-    borderRadius: 12,
-    borderWidth: 1.5,
+    borderRadius: radius.lg,
+    borderWidth: 1,
     borderColor: colors.danger,
     flexDirection: 'row',
     alignItems: 'center',
@@ -405,15 +405,16 @@ const styles = StyleSheet.create({
   cancelText: { color: colors.danger, fontSize: 14, fontFamily: fonts.bodyBold },
   inProgress: {
     marginTop: spacing.md + 2,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.md + 2,
+    paddingHorizontal: spacing.lg,
     alignItems: 'center',
     backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
   },
   inProgressText: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.bodySemibold, textAlign: 'center' },
   followBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    marginTop: spacing.sm, paddingVertical: 12, borderRadius: radius.md,
+    marginTop: spacing.sm, paddingVertical: 14, borderRadius: radius.lg,
     borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
   },
   followText: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing, type } from '../../theme';
 
 /**
- * Card-style section with an UPPERCASE title above the card body.
+ * Card-style section with a small uppercase title above the card body.
  * Pass `collapsible` to make the header tappable.
  */
 export default function Section({
@@ -41,7 +41,7 @@ export default function Section({
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: spacing.lg, marginTop: spacing.xl },
+  wrap: { paddingHorizontal: spacing.xl, marginTop: spacing.xxl },
   headerToggle: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
   title: {
     ...type.eyebrow,
     color: colors.textMuted,
-    marginBottom: spacing.sm + 2,
+    marginBottom: spacing.sm,
     paddingHorizontal: spacing.xs,
   },
   body: {

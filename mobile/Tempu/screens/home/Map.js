@@ -152,7 +152,7 @@ export default function Map({ step, pickupCoords, destCoords, driverCoords }) {
       {/* inDrive-style trip pill */}
       {routeMeta?.durationText && (
         <View style={styles.tripPill}>
-          <Ionicons name="time-outline" size={15} color={colors.primary} />
+          <Ionicons name="time-outline" size={15} color={colors.text} />
           <Text style={styles.tripPillText}>{routeMeta.durationText}</Text>
           {routeMeta.distanceText ? (
             <>
@@ -185,12 +185,12 @@ const styles = StyleSheet.create({
   },
   originDotInner: {
     width: 12, height: 12, borderRadius: 6,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.success,
     borderWidth: 2, borderColor: '#ffffff',
   },
   carPin: {
     width: 30, height: 30, borderRadius: 15,
-    backgroundColor: '#111827',
+    backgroundColor: colors.surfaceDark,
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 2, borderColor: '#ffffff',
     ...shadow.fab,

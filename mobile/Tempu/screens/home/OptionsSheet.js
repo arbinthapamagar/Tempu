@@ -1,7 +1,9 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { kmLabel, perKmLabel } from '../../utils/distance';
+import { metersBetween } from '../../utils/geo';
 import { useEffect } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -9,13 +11,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import { FlagIcon, PinIcon } from '../../components/Icons';
+import { FlagIcon } from '../../components/Icons';
 import { Sheet } from '../../components/ui';
 import { VEHICLE_TYPES } from './useRideFlow';
 import { colors } from '../../theme';
-import { fonts } from '../../theme/type';
+import { fonts, type } from '../../theme/type';
 
-const MIN_FARE = 50;
 const fmtX = (m) => String(Math.round(m * 100) / 100);
 
 // Short reasons for a higher fare, from the quote breakdown.
@@ -42,16 +43,63 @@ const VEHICLE_PHOTO = {
   tuktuk_delivery: require('../../assets/ev-delivery.png'),
 };
 
+// One place on the route: name (tap to search again) + map-pin button to
+// change it on the map. Shows an inline note when it isn't on the map yet.
+function PlaceRow({ kind, text, missing, onSearch, onMap }) {
+  const isPickup = kind === 'pickup';
+  const label = isPickup ? 'Set pickup on map' : 'Set destination on map';
+  return (
+    <View>
+      <View style={styles.placeRow}>
+        <View style={styles.placeIcon}>
+          {isPickup ? <View style={styles.pickupDot} /> : <FlagIcon size={13} color={colors.text} />}
+        </View>
+        <Pressable style={{ flex: 1 }} onPress={onSearch} accessibilityRole="button"
+          accessibilityLabel={isPickup ? 'Change pickup' : 'Change destination'}>
+          <Text style={styles.placeKicker}>{isPickup ? 'Pickup' : 'Destination'}</Text>
+          <Text style={[styles.placeText, !text && styles.routeTextMissing]} numberOfLines={2}>
+            {text || (isPickup ? 'Set pickup location' : 'Set destination')}
+          </Text>
+        </Pressable>
+        <Pressable style={styles.placePin} onPress={onMap} hitSlop={6}
+          accessibilityRole="button" accessibilityLabel={label}>
+          <Ionicons name="location-outline" size={18} color={colors.text} />
+        </Pressable>
+      </View>
+      {missing ? (
+        <View style={styles.missingRow}>
+          <Text style={styles.missingText}>We couldn't find this place on the map — set it on the map</Text>
+          <Pressable style={styles.missingBtn} onPress={onMap} accessibilityRole="button" accessibilityLabel={label}>
+            <Ionicons name="location" size={14} color={colors.danger} />
+            <Text style={styles.missingBtnText}>Set on map</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export default function OptionsSheet({
   pickup,
   destination,
+  pickupCoords = null,
+  destCoords = null,
   vehicleId,
   setVehicleId,
   offeredPrice,
   setOfferedPrice,
   standardFare = null,
   fares = {},
+  quotes = {},
+  fareErrors = {},
+  faresLoading = false,
   fareError = '',
+  placeMissing = {},
+  resolvingPlaces = false,
+  onMapPickup,
+  onMapDest,
+  onSearchPickup,
+  onSearchDest,
   surge = 1,
   multipliers = null,
   routeKm = null,
@@ -63,17 +111,29 @@ export default function OptionsSheet({
 }) {
   const vehicle = VEHICLE_TYPES.find((v) => v.id === vehicleId);
   const reasons = fareReasons(multipliers, surge);
-  // Real fare for this route when the server quoted one, else the fixed default.
-  const fareOf = (r) => fares?.[r.id] ?? r.baseFare;
-  const suggested = vehicle ? fareOf(vehicle) : 0;
-  const floor = standardFare && standardFare > 0 ? standardFare : MIN_FARE;
+  // Only real quotes for this route; no fixed fallback prices.
+  const fareOf = (r) => fares?.[r.id] ?? null;
+  const fair = standardFare && standardFare > 0 ? standardFare : null;
   const priceNum = Number(offeredPrice) || 0;
+  const offer = fair ? Math.max(priceNum, fair) : null;
   const pickupReady = !!pickup && pickup.trim().length > 0;
   const destReady = !!destination && destination.trim().length > 0;
+
+  // Straight distance between the two points; under 300 m can't be booked.
+  const straightM = pickupCoords && destCoords ? metersBetween(pickupCoords, destCoords) : null;
+  const samePlace = straightM != null && straightM < 50;
+  const tooShort = straightM != null && straightM < 300;
+
+  const quote = quotes?.[vehicleId] || Object.values(quotes || {})[0] || null;
+  const km = quote?.distanceKm ?? routeKm;
+  const perKmRate = quote?.fairPerKm ?? 10;
+  const kmText = km ? `${Math.max(Number(km), 1).toFixed(1)} km` : '';
+
   // Wallet is charged by the backend when the trip completes; it refuses to
   // create a wallet trip the balance can't cover, so check that up front.
-  const walletShort = payment === 'wallet' && walletBalance < priceNum;
-  const canConfirm = priceNum >= floor && pickupReady && destReady && !walletShort;
+  const walletShort = payment === 'wallet' && offer != null && walletBalance < offer;
+  const canConfirm = !!fair && offer >= fair && pickupReady && destReady &&
+    !!pickupCoords && !!destCoords && !tooShort && !walletShort;
 
   // When this route's fare arrives (or the vehicle changes), start the offer
   // at that fare; the rider can raise it with +. Never below it.
@@ -82,9 +142,9 @@ export default function OptionsSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [standardFare]);
 
-  const selectVehicle = (id, baseFare) => {
+  const selectVehicle = (id) => {
     setVehicleId(id);
-    setOfferedPrice(String(Math.max(baseFare, floor)));
+    setOfferedPrice(fares?.[id] != null ? String(fares[id]) : '');
   };
 
   return (
@@ -105,31 +165,52 @@ export default function OptionsSheet({
           )}
         </View>
 
-        {/* Route strip */}
-        <View style={styles.routeStrip}>
-          <PinIcon size={11} color={colors.primary} />
-          <Text
-            style={[styles.routeText, !pickupReady && styles.routeTextMissing]}
-            numberOfLines={1}
-          >
-            {pickupReady ? pickup : 'Set pickup location'}
-          </Text>
-          <Text style={styles.routeArrow}>→</Text>
-          <FlagIcon size={11} color={colors.text} />
-          <Text style={styles.routeText} numberOfLines={1}>
-            {destination}
-          </Text>
+        {/* Pickup and destination, each changeable on the map */}
+        <View style={styles.placeCard}>
+          <PlaceRow kind="pickup" text={pickupReady ? pickup : ''} missing={placeMissing.pickup}
+            onSearch={onSearchPickup} onMap={onMapPickup} />
+          <View style={styles.placeDivider} />
+          <PlaceRow kind="dest" text={destReady ? destination : ''} missing={placeMissing.dest}
+            onSearch={onSearchDest} onMap={onMapDest} />
         </View>
 
-        {!pickupReady && (
-          <Text style={styles.warn}>
-            Pickup not detected - set it from the search screen to continue.
-          </Text>
-        )}
+        {resolvingPlaces ? (
+          <View style={styles.tripKmRow}>
+            <ActivityIndicator size="small" color={colors.textMuted} />
+            <Text style={styles.tripKmText}>Finding the places on the map…</Text>
+          </View>
+        ) : null}
+
+        {/* Same place / too short: block the request until a place changes */}
+        {tooShort ? (
+          <View style={[styles.closeCard, samePlace && styles.closeCardStrong]}>
+            <View style={styles.closeHead}>
+              <Ionicons name="warning" size={18} color={samePlace ? colors.danger : colors.warn} />
+              <Text style={[styles.closeTitle, samePlace && styles.closeTitleStrong]}>
+                {samePlace ? 'Pickup and destination are in the same place' : `Very short trip (${Math.round(straightM)} m)`}
+              </Text>
+            </View>
+            <Text style={[styles.closeText, samePlace && styles.closeTextStrong]}>
+              {samePlace
+                ? `They're only ${Math.round(straightM)} m apart. Are you sure both locations are right?`
+                : 'Rides must be over 300 m — check the locations.'}
+            </Text>
+            <View style={styles.closeBtns}>
+              <Pressable style={styles.closeBtn} onPress={onMapPickup} accessibilityRole="button">
+                <Ionicons name="location-outline" size={15} color={colors.text} />
+                <Text style={styles.closeBtnText}>Change pickup</Text>
+              </Pressable>
+              <Pressable style={styles.closeBtn} onPress={onMapDest} accessibilityRole="button">
+                <Ionicons name="flag-outline" size={15} color={colors.text} />
+                <Text style={styles.closeBtnText}>Change destination</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
         {reasons.length ? (
           <View style={styles.surgeRow}>
-            <Ionicons name={reasons[0].icon} size={15} color="#c2410c" />
+            <Ionicons name={reasons[0].icon} size={15} color={colors.warn} />
             <Text style={styles.surgeText}>
               Fares are higher right now: {reasons.map((r) => r.text).join(' · ')}
               {multipliers?.capped ? ` (capped at x${fmtX(multipliers.combined)})` : ''}
@@ -137,22 +218,27 @@ export default function OptionsSheet({
           </View>
         ) : null}
 
-        {routeKm ? (
+        {km && !tooShort ? (
           <View style={styles.tripKmRow}>
             <Ionicons name="navigate-outline" size={15} color={colors.textMuted} />
             <Text style={styles.tripKmText}>
-              A to B: <Text style={styles.tripKmStrong}>{kmLabel(routeKm)}</Text>
+              A to B:{' '}
+              <Text style={styles.tripKmStrong}>
+                {quote?.distanceSource === 'estimate' ? `about ${kmLabel(km)}` : `${kmLabel(km)} by road`}
+              </Text>
             </Text>
           </View>
         ) : null}
 
         {/* Vehicle list */}
         <View style={styles.rideList}>
-          {VEHICLE_TYPES.map((r, i) => {
+          {VEHICLE_TYPES.map((r) => {
             const selected = r.id === vehicleId;
-            const current = Number(offeredPrice) || fareOf(r);
+            const price = fareOf(r);
+            const err = fareErrors?.[r.id];
             const bump = (delta) =>
-              setOfferedPrice(String(Math.max(floor, current + delta)));
+              setOfferedPrice(String(Math.max(fair, offer + delta)));
+            const atFloor = offer != null && offer <= fair;
             const photo = VEHICLE_PHOTO[r.id];
             return (
               <View
@@ -160,7 +246,7 @@ export default function OptionsSheet({
                 style={[styles.rideCard, selected && styles.rideCardSelected]}
               >
                 <Pressable
-                  onPress={() => selectVehicle(r.id, fareOf(r))}
+                  onPress={() => selectVehicle(r.id)}
                   style={styles.rideRow}
                 >
                   <View style={styles.rideArt}>
@@ -182,44 +268,60 @@ export default function OptionsSheet({
                     </Text>
                   </View>
                   <View style={styles.rideRight}>
-                    <Text style={[styles.ridePrice, selected && styles.textOnDark]}>
-                      {/* The suggested fare; the rider's own offer is the stepper below. */}
-                      Rs {selected ? Math.max(fareOf(r), floor) : fareOf(r)}
-                    </Text>
-                    {routeKm ? (
+                    {/* This vehicle's fair price for the route */}
+                    {price != null ? (
+                      <Text style={[styles.ridePrice, selected && styles.ridePriceOnDark]}>
+                        Rs {price}
+                      </Text>
+                    ) : faresLoading ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <Text style={[styles.ridePrice, styles.ridePriceNone, selected && styles.subOnDark]}>—</Text>
+                    )}
+                    {price != null && km ? (
                       <Text style={[styles.perKm, selected && styles.subOnDark]}>
-                        {perKmLabel(selected ? Math.max(fareOf(r), floor) : fareOf(r), routeKm)}
+                        {perKmLabel(price, km)}
                       </Text>
                     ) : null}
-                    {selected && (
+                    {selected && price != null && (
                       <Text
                         style={[styles.recommended, selected && styles.recommendedOnDark]}
                       >
-                        Suggested
+                        Fair price
                       </Text>
                     )}
                   </View>
                 </Pressable>
 
-                {selected && (
+                {selected && err && !faresLoading ? (
+                  <Text style={styles.rideErr}>{err}</Text>
+                ) : null}
+
+                {selected && fair ? (
                   <View style={styles.fareAdjust}>
-                    <Pressable style={styles.fareBtn} onPress={() => bump(-FARE_STEP)} hitSlop={4}>
+                    <Pressable
+                      style={[styles.fareBtn, atFloor && styles.fareBtnOff]}
+                      onPress={() => bump(-FARE_STEP)}
+                      disabled={atFloor}
+                      hitSlop={4}
+                      accessibilityLabel="Lower offer"
+                    >
                       <Ionicons name="remove" size={20} color="#ffffff" />
                     </Pressable>
                     <View style={styles.fareCenter}>
                       <Text style={styles.fareLabel}>Your offer</Text>
-                      <Text style={styles.fareValue}>Rs {current}</Text>
-                      {routeKm ? (
+                      <Text style={styles.fareValue}>Rs {offer}</Text>
+                      {km ? (
                         <Text style={styles.farePerKm}>
-                          {perKmLabel(current, routeKm)} · {kmLabel(routeKm)}
+                          {perKmLabel(offer, km)} · {kmLabel(km)}
                         </Text>
                       ) : null}
                     </View>
-                    <Pressable style={styles.fareBtn} onPress={() => bump(FARE_STEP)} hitSlop={4}>
+                    <Pressable style={styles.fareBtn} onPress={() => bump(FARE_STEP)} hitSlop={4} accessibilityLabel="Raise offer">
                       <Ionicons name="add" size={20} color="#ffffff" />
                     </Pressable>
                   </View>
-                )}
+                ) : null}
               </View>
             );
           })}
@@ -241,7 +343,7 @@ export default function OptionsSheet({
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
               >
-                <Ionicons name={m.icon} size={18} color={on ? colors.text : colors.textMuted} />
+                <Ionicons name={m.icon} size={18} color={on ? colors.primary : colors.textMuted} />
                 <Text style={[styles.payText, !on && styles.payTextOff]} numberOfLines={1}>{m.label}</Text>
               </Pressable>
             );
@@ -249,18 +351,18 @@ export default function OptionsSheet({
         </View>
         {walletShort ? (
           <Text style={styles.payWarn}>
-            Not enough in your wallet for Rs {priceNum}. Top up from Account, or pay cash.
+            Not enough in your wallet for Rs {offer}. Top up from Account, or pay cash.
           </Text>
         ) : null}
 
         {fareError ? <Text style={styles.payWarn}>{fareError}</Text> : null}
 
-        {/* Bidding hint */}
+        {/* Fair price hint */}
         <View style={styles.hintRow}>
           <Ionicons name="pricetags-outline" size={15} color={colors.textMuted} />
           <Text style={styles.hint}>
-            {standardFare
-              ? `Standard fare is Rs ${standardFare}. Offer this or more - drivers bid and you pick the best one.`
+            {fair
+              ? `Fair price Rs ${fair} (Rs ${perKmRate}/km × ${kmText}${multipliers?.combined > 1 ? ', plus extras above' : ''}). You can offer more, not less.`
               : 'Drivers bid on your offer. You pick the best one.'}
           </Text>
         </View>
@@ -279,7 +381,11 @@ export default function OptionsSheet({
         <Text style={styles.ctaText}>
           {loading
             ? 'Creating trip…'
-            : `Request ${vehicle?.name} for Rs ${priceNum || suggested}`}
+            : fair
+              ? `Request ${vehicle?.name} for Rs ${offer}`
+              : faresLoading || resolvingPlaces
+                ? 'Getting price…'
+                : `Request ${vehicle?.name}`}
         </Text>
       </Pressable>
     </Sheet>
@@ -293,58 +399,93 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 16,
   },
-  title: { fontFamily: fonts.display, fontSize: 24, color: colors.primary },
+  title: { fontFamily: fonts.display, fontSize: 24, color: colors.text, letterSpacing: -0.4 },
   avgChip: {
     paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingVertical: 5,
+    borderRadius: 999,
     backgroundColor: colors.surfaceMuted,
   },
-  avgChipText: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted },
+  avgChipText: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.textMuted },
 
-  routeStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: 12,
-  },
-  routeText: { flex: 1, fontFamily: fonts.body, fontSize: 13, color: colors.text },
   routeTextMissing: { color: colors.danger, fontStyle: 'italic' },
-  routeArrow: { color: colors.textMuted, fontSize: 14, fontFamily: fonts.bodyBold },
-  warn: {
-    fontFamily: fonts.bodySemibold,
-    color: colors.danger,
-    fontSize: 12,
-    marginTop: 8,
-  },
 
-  rideList: { gap: 12, marginTop: 20 },
-  rideCard: {
+  placeCard: {
     backgroundColor: colors.surfaceMuted,
-    borderRadius: 12,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  placeIcon: { width: 16, alignItems: 'center' },
+  pickupDot: {
+    width: 10, height: 10, borderRadius: 5,
+    backgroundColor: colors.success,
+  },
+  placeKicker: { fontFamily: fonts.bodySemibold, fontSize: 11, color: colors.textMuted },
+  placeText: { fontFamily: fonts.body, fontSize: 14, color: colors.text, marginTop: 1 },
+  placePin: {
+    width: 34, height: 34, borderRadius: 17,
+    backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: colors.border,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  placeDivider: { height: 1, backgroundColor: colors.border, marginLeft: 26 },
+  missingRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    marginLeft: 26, marginBottom: 8,
+  },
+  missingText: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.danger },
+  missingBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
+    backgroundColor: colors.dangerSoft,
+  },
+  missingBtnText: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.danger },
+
+  closeCard: {
+    marginTop: 12, padding: 14, borderRadius: 14,
+    backgroundColor: colors.warnSoft,
+  },
+  closeCardStrong: { backgroundColor: colors.dangerSoft },
+  closeHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  closeTitle: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 14, color: colors.warn },
+  closeTitleStrong: { color: colors.danger },
+  closeText: { fontFamily: fonts.body, fontSize: 13, color: colors.warn, marginTop: 4 },
+  closeTextStrong: { color: colors.danger },
+  closeBtns: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  closeBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 10, borderRadius: 12,
+    backgroundColor: colors.surface,
+  },
+  closeBtnText: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text },
+
+  rideList: { gap: 10, marginTop: 16 },
+  rideCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
   },
+  // Selected ride: charcoal card, price in orange.
   rideCardSelected: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: colors.surfaceDark,
+    borderColor: colors.surfaceDark,
   },
   rideRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    gap: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   rideArt: {
     width: 60,
     height: 46,
-    borderRadius: 8,
-    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -352,12 +493,18 @@ const styles = StyleSheet.create({
   rideName: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },
   rideNote: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 2 },
   rideRight: { alignItems: 'flex-end' },
-  tripKmRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  tripKmRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, paddingHorizontal: 4 },
   tripKmText: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted },
   tripKmStrong: { fontFamily: fonts.bodyBold, color: colors.text },
   perKm: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 2 },
   farePerKm: { fontFamily: fonts.body, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
-  ridePrice: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.text },
+  ridePrice: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.primary },
+  ridePriceOnDark: { color: colors.primary },
+  ridePriceNone: { color: colors.textMuted },
+  rideErr: {
+    fontFamily: fonts.body, fontSize: 12, color: colors.danger,
+    paddingHorizontal: 16, paddingBottom: 10,
+  },
   recommended: {
     fontFamily: fonts.bodySemibold,
     fontSize: 12,
@@ -377,9 +524,9 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 16,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: 'rgba(255,255,255,0.12)',
   },
   fareBtn: {
     width: 40,
@@ -389,6 +536,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  fareBtnOff: { opacity: 0.35 },
   fareCenter: { alignItems: 'center' },
   fareLabel: {
     fontFamily: fonts.bodySemibold,
@@ -397,31 +545,31 @@ const styles = StyleSheet.create({
   },
   fareValue: {
     fontFamily: fonts.bodyBold,
-    fontSize: 22,
-    color: '#ffffff',
+    fontSize: 26,
+    color: colors.primary,
     marginTop: 2,
   },
 
-  payHeading: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.textMuted, marginTop: 20, marginBottom: 8 },
+  payHeading: { ...type.eyebrow, color: colors.textMuted, marginTop: 24, marginBottom: 10 },
   payBar: {
     flexDirection: 'row',
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
   },
-  payOption: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 12 },
+  payOption: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 14 },
   payOptionDivider: { borderLeftWidth: 1, borderLeftColor: colors.border },
-  payOptionOn: { backgroundColor: colors.surfaceMuted },
+  payOptionOn: { backgroundColor: colors.primarySoft },
   payText: { flexShrink: 1, fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.text },
   payTextOff: { fontFamily: fonts.body, color: colors.textMuted },
   surgeRow: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    marginTop: 10, padding: 10, borderRadius: 10,
-    backgroundColor: '#fff4ec',
+    marginTop: 12, padding: 12, borderRadius: 12,
+    backgroundColor: colors.warnSoft,
   },
-  surgeText: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 12, color: '#9a3412' },
+  surgeText: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.warn },
   payWarn: { fontFamily: fonts.body, fontSize: 12, color: colors.danger, marginTop: 6 },
 
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingHorizontal: 4 },
@@ -432,8 +580,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 60,
-    borderRadius: 12,
+    height: 56,
+    borderRadius: 14,
     backgroundColor: colors.primary,
     marginTop: 16,
   },

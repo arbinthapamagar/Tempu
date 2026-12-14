@@ -183,7 +183,7 @@ export default function ContactSupportScreen({ onBack }) {
         <ScreenHeader
           title="Support chat"
           left={<Pressable onPress={onBack} hitSlop={8}><Ionicons name="chevron-back" size={24} color={colors.text} /></Pressable>}
-          right={<Pressable onPress={endChat} hitSlop={8}><Ionicons name="create-outline" size={22} color={colors.primary} /></Pressable>}
+          right={<Pressable onPress={endChat} hitSlop={8}><Ionicons name="create-outline" size={22} color={colors.text} /></Pressable>}
         />
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
@@ -312,14 +312,14 @@ export default function ContactSupportScreen({ onBack }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceMuted },
+  root: { flex: 1, backgroundColor: colors.background },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: spacing.xl },
   lead: { ...type.body, color: colors.textMuted, marginBottom: spacing.lg, lineHeight: 22 },
-  fieldLabel: { ...type.eyebrow, color: colors.textMuted, marginBottom: 6 },
+  fieldLabel: { ...type.label, color: colors.textMuted, marginBottom: 6 },
   textarea: {
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
-    padding: spacing.md, minHeight: 130, textAlignVertical: 'top', ...type.body, color: colors.text,
+    padding: spacing.lg, minHeight: 130, textAlignVertical: 'top', ...type.body, color: colors.text,
   },
 
   introNote: {
@@ -329,8 +329,9 @@ const styles = StyleSheet.create({
   },
   introNoteText: { flex: 1, ...type.caption, color: colors.textMuted, lineHeight: 17 },
 
-  bubble: { borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.sm, maxWidth: '85%' },
-  bubbleMine: { backgroundColor: colors.primary, alignSelf: 'flex-end' },
+  bubble: { borderRadius: radius.xl, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, marginBottom: spacing.sm, maxWidth: '85%' },
+  // Own messages in charcoal; orange stays for actions.
+  bubbleMine: { backgroundColor: colors.surfaceDark, alignSelf: 'flex-end' },
   bubbleAdmin: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignSelf: 'flex-start' },
   bubbleSender: { ...type.micro, color: colors.textMuted, marginBottom: 2 },
   bubbleText: { ...type.body, color: colors.text },
@@ -339,7 +340,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: colors.primarySoft,
   },
-  reopenText: { ...type.caption, color: colors.primary, fontFamily: fonts.bodyBold, flexShrink: 1 },
+  reopenText: { ...type.caption, color: colors.primaryDark, fontFamily: fonts.bodyBold, flexShrink: 1 },
 
   ratedNote: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
@@ -349,7 +350,7 @@ const styles = StyleSheet.create({
 
   rateCard: {
     marginTop: spacing.lg, padding: spacing.lg, alignItems: 'center',
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border,
   },
   rateTitle: { ...type.body, color: colors.text, fontFamily: fonts.bodyBold, marginBottom: spacing.md },
   starRow: { flexDirection: 'row', alignItems: 'center' },
@@ -384,8 +385,8 @@ const styles = StyleSheet.create({
   closedGhostText: { ...type.caption, color: colors.textMuted, fontFamily: fonts.bodyBold },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalSheet: {
-    backgroundColor: colors.surfaceMuted, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
-    paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl, maxHeight: '90%',
+    backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.xl, maxHeight: '90%',
   },
   modalHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: spacing.sm },
   modalCancel: { alignItems: 'center', paddingVertical: spacing.md, marginTop: spacing.xs },

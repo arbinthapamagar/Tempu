@@ -39,7 +39,7 @@ function DriverTabBar({ active, onChange, locked }) {
             <Ionicons
               name={isActive ? t.icon : `${t.icon}-outline`}
               size={23}
-              color={isActive ? colors.primary : (locked ? colors.textFaint : colors.textMuted)}
+              color={isActive ? colors.primary : colors.textFaint}
             />
             <Text style={[styles.label, isActive && styles.labelActive]}>{t.label}</Text>
           </Pressable>
@@ -54,10 +54,10 @@ function DriverTabBar({ active, onChange, locked }) {
 function DriverTopBar({ online, unread, onNotifications, onSos, onSwitchToPassenger, switchLocked, onMonthly }) {
   return (
     <View style={styles.topbar}>
-      <View style={styles.topbarLeft}>
+      <View style={[styles.topbarLeft, online && styles.topbarLeftOnline]}>
         <View style={[styles.dot, { backgroundColor: online ? colors.success : colors.textFaint }]} />
         {/* Short, so Monthly · Ride · SOS · bell still fit on a small phone. */}
-        <Text style={styles.topbarTitle} numberOfLines={1}>{online ? 'Online' : 'Offline'}</Text>
+        <Text style={[styles.topbarTitle, online && styles.topbarTitleOnline]} numberOfLines={1}>{online ? 'Online' : 'Offline'}</Text>
       </View>
       <View style={styles.topbarRight}>
         {onMonthly ? (
@@ -300,7 +300,7 @@ export default function DriverShell({ initialOnline, onSwitchToPassenger, onSign
       )}
       <View style={styles.body}>
         {tab === 'home' && <DriverHome flow={flow} vehicleType={vehicleType} subscriptionDriver={subscriptionDriver} onOpenDemand={() => setTab('demand')} onTopup={() => { setTopupAsk(true); setTab('earnings'); }} />}
-        {tab === 'demand' && <DemandScreen coords={flow.coords} />}
+        {tab === 'demand' && <DemandScreen coords={flow.coords} flow={flow} onTopup={() => { setTopupAsk(true); setTab('earnings'); }} />}
         {tab === 'earnings' && <DriverEarnings openTopup={topupAsk} onTopupOpened={() => setTopupAsk(false)} />}
         {tab === 'support' && <SupportScreen role="driver" onBack={() => setTab('home')} />}
         {tab === 'account' && (
@@ -336,19 +336,27 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xl,
     paddingTop: STATUS_TOP_PAD + 4,
-    paddingBottom: spacing.sm,
+    paddingBottom: spacing.sm + 2,
     backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
   },
-  topbarLeft: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
-  dot: { width: 9, height: 9, borderRadius: 5 },
-  topbarTitle: { ...type.bodyBold, color: colors.text },
+  // Status pill: grey when offline, soft green when online.
+  topbarLeft: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1,
+    paddingHorizontal: 12, height: 32, borderRadius: 16,
+    backgroundColor: colors.surfaceMuted,
+  },
+  topbarLeftOnline: { backgroundColor: colors.successSoft },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  topbarTitle: { ...type.bodyBold, fontSize: 13, color: colors.textMuted },
+  topbarTitleOnline: { color: colors.success },
   topbarRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   switchBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 10, height: 32, borderRadius: 16,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: colors.border,
   },
   switchText: { color: colors.text, fontFamily: fonts.bodyBold, fontSize: 13 },
   sosBtn: {
@@ -368,19 +376,19 @@ const styles = StyleSheet.create({
   overlayHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: spacing.xl, paddingTop: STATUS_TOP_PAD + 4, paddingBottom: spacing.md,
-    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.divider,
+    backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
   },
   overlayTitle: { ...type.h2, color: colors.text },
 
   // SOS confirmation modal
-  sosBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
+  sosBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(26,23,20,0.5)' },
   sosWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   sosCard: {
     width: '100%', maxWidth: 360, backgroundColor: colors.surface,
     borderRadius: radius.xl, padding: spacing.xl, alignItems: 'center', ...shadow.card,
   },
   sosIconWrap: {
-    width: 60, height: 60, borderRadius: 30, backgroundColor: colors.dangerSoft || '#ffdad6',
+    width: 60, height: 60, borderRadius: 30, backgroundColor: colors.dangerSoft,
     alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md,
   },
   sosTitle: { ...type.h2, color: colors.text, textAlign: 'center' },
@@ -394,7 +402,7 @@ const styles = StyleSheet.create({
   },
   sosSend: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    alignSelf: 'stretch', height: 52, borderRadius: radius.md, backgroundColor: colors.danger,
+    alignSelf: 'stretch', height: 52, borderRadius: radius.lg, backgroundColor: colors.danger,
     marginTop: spacing.lg,
   },
   sosSendText: { color: '#fff', ...type.bodyBold, fontSize: 16 },
@@ -405,12 +413,12 @@ const styles = StyleSheet.create({
   tabbar: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-    paddingTop: 10,
-    paddingBottom: 18,
+    paddingTop: 8,
+    paddingBottom: 14,
   },
-  tab: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 4 },
+  tab: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 4 },
   label: { color: colors.textFaint, fontSize: 11, fontFamily: fonts.bodySemibold },
   labelActive: { color: colors.primary, fontFamily: fonts.bodyBold },
 });

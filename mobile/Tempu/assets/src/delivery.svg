@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="565" height="282" viewBox="0 0 565 282">
+  <!-- Small electric delivery van / mini truck, side view facing right -->
+  <defs>
+    <clipPath id="box"><rect x="30" y="26" width="348" height="184" rx="12"/></clipPath>
+    <clipPath id="cab">
+      <path d="M384,58 Q384,44 398,44 L452,44 Q470,44 480,58 L526,120 Q540,138 542,160 L544,200 Q544,216 528,216 L384,216 Z"/>
+    </clipPath>
+    <clipPath id="ws"><path d="M400,60 L448,60 Q460,60 467,70 L506,124 Q510,130 502,130 L406,130 Q400,130 400,124 Z"/></clipPath>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.6"/>
+      <stop offset="0.3" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ground shadow -->
+  <ellipse cx="288" cy="268" rx="256" ry="9" fill="#000" fill-opacity="0.10"/>
+
+  <!-- chassis + rear bumper -->
+  <rect x="40" y="204" width="490" height="18" rx="6" fill="#2A2521"/>
+  <rect x="22" y="200" width="30" height="12" rx="5" fill="#2A2521"/>
+
+  <!-- soft rim so the light body reads on light backgrounds -->
+  <rect x="30" y="26" width="348" height="184" rx="12" fill="#F7F3EE" stroke="#D6CBBE" stroke-width="4" stroke-linejoin="round"/>
+  <!-- cargo box -->
+  <g clip-path="url(#box)">
+    <rect x="0" y="0" width="565" height="282" fill="#F7F3EE"/>
+    <rect x="0" y="26" width="565" height="190" fill="url(#sh)"/>
+    <rect x="0" y="176" width="565" height="40" fill="#E4DBD0"/>
+    <rect x="0" y="200" width="565" height="12" fill="#D8CEC2"/>
+    <rect x="0" y="140" width="565" height="16" fill="#F26522"/>
+    <rect x="0" y="152" width="565" height="4" fill="#D9541A"/>
+    <!-- panel seams -->
+    <rect x="146" y="40" width="2" height="100" fill="#E4DBD0"/>
+    <rect x="262" y="40" width="2" height="100" fill="#E4DBD0"/>
+    <!-- wheel well -->
+    <circle cx="116" cy="227" r="49" fill="#2A2521"/>
+    <!-- tail light -->
+    <rect x="30" y="160" width="8" height="22" rx="2" fill="#E5484D"/>
+  </g>
+
+  <!-- roof rail -->
+  <rect x="24" y="20" width="360" height="14" rx="7" fill="#EFE9E1" stroke="#D6CBBE" stroke-width="2"/>
+  <rect x="28" y="30" width="352" height="4" rx="2" fill="#D6CBBE"/>
+  <rect x="40" y="21.5" width="280" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.9"/>
+
+  <!-- parcel icon on box -->
+  <rect x="179" y="60" width="54" height="50" rx="7" fill="#2A2521"/>
+  <rect x="199" y="60" width="14" height="20" fill="#F26522"/>
+  <rect x="187" y="96" width="16" height="4" rx="2" fill="#F7F3EE" fill-opacity="0.6"/>
+  <rect x="179" y="76" width="54" height="3" fill="#000" fill-opacity="0.25"/>
+
+  <!-- soft rim so the light body reads on light backgrounds -->
+  <path d="M384,58 Q384,44 398,44 L452,44 Q470,44 480,58 L526,120 Q540,138 542,160 L544,200 Q544,216 528,216 L384,216 Z" fill="#F7F3EE" stroke="#D6CBBE" stroke-width="4" stroke-linejoin="round"/>
+  <!-- cab -->
+  <g clip-path="url(#cab)">
+    <rect x="0" y="0" width="565" height="282" fill="#F7F3EE"/>
+    <rect x="0" y="44" width="565" height="172" fill="url(#sh)"/>
+    <rect x="0" y="176" width="565" height="40" fill="#E4DBD0"/>
+    <rect x="0" y="200" width="565" height="16" fill="#D8CEC2"/>
+    <rect x="0" y="140" width="565" height="16" fill="#F26522"/>
+    <rect x="0" y="152" width="565" height="4" fill="#D9541A"/>
+    <circle cx="464" cy="227" r="49" fill="#2A2521"/>
+    <!-- door line + handle -->
+    <rect x="474" y="132" width="2" height="54" fill="#E0D8CD"/>
+    <rect x="458" y="164" width="12" height="4" rx="2" fill="#2A2521"/>
+  </g>
+  <!-- cab window -->
+  <g clip-path="url(#ws)"><rect x="396" y="56" width="120" height="80" fill="#2A2521"/><path d="M430,56 L452,56 L420,136 L398,136 Z" fill="#FFFFFF" fill-opacity="0.16"/><path d="M458,56 L465,56 L433,136 L426,136 Z" fill="#FFFFFF" fill-opacity="0.08"/></g>
+  <!-- mirror -->
+  <rect x="512" y="94" width="4" height="22" rx="2" fill="#2A2521" transform="rotate(28 514 105)"/>
+  <rect x="516" y="82" width="10" height="16" rx="4" fill="#2A2521"/>
+  <!-- headlight + bumper -->
+  <ellipse cx="538" cy="168" rx="6" ry="10" fill="#FFD66B"/>
+  <ellipse cx="539" cy="164" rx="2.2" ry="3.8" fill="#FFFFFF" fill-opacity="0.75"/>
+  <rect x="512" y="204" width="40" height="14" rx="7" fill="#2A2521"/>
+
+  <!-- EV badge -->
+  <rect x="404" y="166" width="36" height="16" rx="8" fill="#15803D"/>
+  <path d="M412,170.5 h8 v2 h-5.6 v2.5 h5 v2 h-5 v2.5 h5.6 v2 h-8 Z" fill="#FFFFFF"/>
+  <path d="M422,170.5 h2.4 l2.6,8 l2.6,-8 h2.4 l-3.8,11 h-2.4 Z" fill="#FFFFFF"/>
+
+  <!-- rear wheel -->
+  <circle cx="116" cy="227" r="41" fill="#1A1714"/>
+  <circle cx="116" cy="227" r="29.5" fill="#3A342E"/>
+  <circle cx="116" cy="227" r="24.8" fill="#1A1714"/>
+  <circle cx="116" cy="227" r="17.2" fill="#D9D4CE"/>
+  <circle cx="116" cy="227" r="5.9" fill="#A8A097"/>
+  <!-- front wheel -->
+  <circle cx="464" cy="227" r="41" fill="#1A1714"/>
+  <circle cx="464" cy="227" r="29.5" fill="#3A342E"/>
+  <circle cx="464" cy="227" r="24.8" fill="#1A1714"/>
+  <circle cx="464" cy="227" r="17.2" fill="#D9D4CE"/>
+  <circle cx="464" cy="227" r="5.9" fill="#A8A097"/>
+</svg>

@@ -1,24 +1,26 @@
+// Warm, subtle shadows. Cards mostly rely on a hairline border.
+const WARM = '#3A2A1C';
+
 export const shadow = {
-  // Flat - cards sit on hairline borders, not drop shadows (matches the admin).
   card: {
-    shadowColor: '#000',
-    shadowOpacity: 0.03,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 2,
+    shadowColor: WARM,
+    shadowOpacity: 0.05,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
     elevation: 0,
   },
   sheet: {
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowOffset: { width: 0, height: -6 },
-    shadowRadius: 14,
-    elevation: 14,
+    shadowColor: WARM,
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: -4 },
+    shadowRadius: 16,
+    elevation: 12,
   },
   fab: {
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
+    shadowColor: WARM,
+    shadowOpacity: 0.12,
     shadowOffset: { width: 0, height: 3 },
-    shadowRadius: 6,
+    shadowRadius: 8,
     elevation: 4,
   },
 };

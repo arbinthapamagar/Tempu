@@ -4,9 +4,10 @@ import { fonts } from '../../theme/type';
 
 const VARIANT = {
   primary: { bg: colors.primary, pressedBg: colors.primaryDark, fg: '#ffffff' },
+  // White fill, hairline border, charcoal text.
   secondary: {
-    bg: colors.surfaceMuted,
-    pressedBg: colors.divider,
+    bg: colors.surface,
+    pressedBg: colors.surfaceMuted,
     fg: colors.text,
     border: colors.border,
   },
@@ -15,7 +16,7 @@ const VARIANT = {
 };
 
 const SIZE = {
-  md: { paddingVertical: 14, fontSize: 15 },
+  md: { paddingVertical: 15, fontSize: 15 },
   sm: { paddingVertical: 10, fontSize: 13 },
 };
 
@@ -59,8 +60,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radius.lg,
   },
   label: { ...type.bodyBold, fontFamily: fonts.bodyBold },
   iconL: {},

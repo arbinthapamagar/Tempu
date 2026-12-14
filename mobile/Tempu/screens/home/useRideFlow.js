@@ -3,14 +3,17 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bidApi, tripApi } from '../../api/trip.api';
 import { userApi } from '../../api/user.api';
+import { metersBetween } from '../../utils/geo';
+import { placeNameFor, resolvePlaceCoords } from '../../utils/placeCoords';
 
 // The backend widens the driver search for 3 minutes (config/dispatch.js).
 const BIDDING_WINDOW_S = 180;
 
+// Prices always come from the server quote for the route; none are fixed here.
 const VEHICLE_TYPES = [
-  { id: 'tuktuk', name: 'Tempu', note: 'Up to 3 passengers', baseFare: 80, eta: 3 },
-  { id: 'scooter', name: 'Scooter', note: 'Quick & affordable', baseFare: 60, eta: 4 },
-  { id: 'tuktuk_delivery', name: 'Delivery', note: 'Package delivery', baseFare: 100, eta: 4 },
+  { id: 'tuktuk', name: 'Tempu', note: 'Up to 3 passengers', eta: 3 },
+  { id: 'scooter', name: 'Scooter', note: 'Quick & affordable', eta: 4 },
+  { id: 'tuktuk_delivery', name: 'Delivery', note: 'Package delivery', eta: 4 },
 ];
 
 export { VEHICLE_TYPES };
@@ -19,23 +22,11 @@ async function resolveCurrentPosition() {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') return null;
   const me = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.Balanced,
+    accuracy: Location.Accuracy.Highest,
   });
-  const res = await Location.reverseGeocodeAsync({
-    latitude: me.coords.latitude,
-    longitude: me.coords.longitude,
-  });
-  const first = res?.[0];
-  const address = first
-    ? [first.name, first.street, first.district, first.city]
-        .filter(Boolean)
-        .slice(0, 2)
-        .join(', ')
-    : null;
-  return {
-    address,
-    coords: { lat: me.coords.latitude, lng: me.coords.longitude },
-  };
+  const coords = { lat: me.coords.latitude, lng: me.coords.longitude };
+  // Exact name from the server; device geocoder as fallback.
+  return { address: await placeNameFor(coords, me.coords.accuracy), coords };
 }
 
 export default function useRideFlow() {
@@ -73,22 +64,49 @@ export default function useRideFlow() {
   const expiredDuringAcceptRef = useRef(false);
   const expireRef = useRef(null);
 
-  // Coordinates belong to the address they were picked with. Changing the
-  // address text (typing, a saved place) drops them so a trip is never
-  // created with one place's name and another place's coordinates; the
-  // request then geocodes the new text instead.
+  // A place the server search couldn't put on the map: { pickup, dest }.
+  const [placeMissing, setPlaceMissing] = useState({ pickup: false, dest: false });
+  const [resolvingPlaces, setResolvingPlaces] = useState(false);
+
+  // Coordinates belong to the address they were picked with. New text
+  // without coords (typing) drops them, so a trip never pairs one place's
+  // name with another's point; the server place search resolves the text.
+  // Pass coords with the text (saved place, search result, map) to keep them.
   const pickupRef = useRef('');
   const destRef = useRef('');
-  const setPickupText = useCallback((text) => {
-    if (text !== pickupRef.current) setPickupCoords(null);
+  const setPickupText = useCallback((text, coords) => {
+    if (coords) setPickupCoords(coords);
+    else if (text !== pickupRef.current) setPickupCoords(null);
     pickupRef.current = text;
     setPickup(text);
+    setPlaceMissing((m) => ({ ...m, pickup: false }));
   }, []);
-  const setDestinationText = useCallback((text) => {
-    if (text !== destRef.current) setDestCoords(null);
+  const setDestinationText = useCallback((text, coords) => {
+    if (coords) setDestCoords(coords);
+    else if (text !== destRef.current) setDestCoords(null);
     destRef.current = text;
     setDestination(text);
+    setPlaceMissing((m) => ({ ...m, dest: false }));
   }, []);
+
+  // Options step with a name but no point: look it up once per text.
+  // A result is kept only if the text is still the same.
+  const triedRef = useRef({ pickup: null, dest: null });
+  useEffect(() => {
+    if (step !== 'options') return;
+    const jobs = [];
+    if (!pickupCoords && pickup.trim() && triedRef.current.pickup !== pickup) jobs.push(['pickup', pickup, setPickupCoords, pickupRef]);
+    if (!destCoords && destination.trim() && triedRef.current.dest !== destination) jobs.push(['dest', destination, setDestCoords, destRef]);
+    if (!jobs.length) return;
+    jobs.forEach(([key, text]) => { triedRef.current[key] = text; });
+    setResolvingPlaces(true);
+    Promise.all(jobs.map(async ([key, text, setCoords, ref]) => {
+      const c = await resolvePlaceCoords(text);
+      if (ref.current !== text) return;
+      if (c) setCoords(c);
+      else setPlaceMissing((m) => ({ ...m, [key]: true }));
+    })).finally(() => setResolvingPlaces(false));
+  }, [step, pickup, destination, pickupCoords, destCoords]);
 
   // Pre-fill pickup from GPS on mount
   useEffect(() => {
@@ -97,8 +115,9 @@ export default function useRideFlow() {
       try {
         const pos = await resolveCurrentPosition();
         if (!cancelled && pos && !restoredRef.current) {
-          pickupRef.current = pos.address || '';
-          setPickup(pos.address || '');
+          // Keep the GPS point even when no name came back.
+          pickupRef.current = pos.address || 'Current location';
+          setPickup(pickupRef.current);
           setPickupCoords(pos.coords);
         }
       } catch {
@@ -110,25 +129,47 @@ export default function useRideFlow() {
     return () => { cancelled = true; };
   }, []);
 
-  // Standard fare for every vehicle on this route, so each ride card shows its
-  // real price (not a fixed number) and the selected one is the bid floor.
+  // Fair price for every vehicle on this route, so each ride card shows its
+  // real price and the selected one is the offer floor.
   const [fares, setFares] = useState({});
+  const [fareErrors, setFareErrors] = useState({}); // per vehicle
   const [fareError, setFareError] = useState('');
+  const [faresLoading, setFaresLoading] = useState(false);
   const [surge, setSurge] = useState(1); // demand-zone multiplier at the pickup
   // Why fares are higher now: { night, weather, demand, demandTier, combined }
   const [fareMultipliers, setFareMultipliers] = useState(null);
   const [routeKm, setRouteKm] = useState(null); // pickup to drop-off (A to B)
+  // Per vehicle: { distanceKm, distanceSource, fairPerKm, standardFare }
+  const [quotes, setQuotes] = useState({});
   useEffect(() => {
     if (step !== 'options' || !pickupCoords || !destCoords) {
       setFares({});
+      setFareErrors({});
+      setQuotes({});
       setFareError('');
+      setFaresLoading(false);
       setSurge(1);
       setFareMultipliers(null);
       // Keep the A-to-B km while bidding: the bids sheet shows Rs/km with it.
       if (step !== 'bidding') setRouteKm(null);
       return;
     }
+    // Under 300 m the server refuses the trip; don't quote it.
+    if (metersBetween(pickupCoords, destCoords) < 300) {
+      setFares({});
+      setFareErrors({});
+      setQuotes({});
+      setFareError('');
+      setFaresLoading(false);
+      setRouteKm(null);
+      return;
+    }
     let cancelled = false;
+    setFares({});
+    setFareErrors({});
+    setQuotes({});
+    setFareError('');
+    setFaresLoading(true);
     (async () => {
       const entries = await Promise.all(VEHICLE_TYPES.map(async (v) => {
         try {
@@ -137,18 +178,25 @@ export default function useRideFlow() {
             lat1: pickupCoords.lat, lng1: pickupCoords.lng,
             lat2: destCoords.lat, lng2: destCoords.lng,
           });
-          if (res.data?.surge) setSurge(res.data.surge);
-          if (res.data?.multipliers && !cancelled) setFareMultipliers(res.data.multipliers);
-          if (res.data?.distanceKm) setRouteKm(res.data.distanceKm);
-          return [v.id, res.data?.standardFare ?? null, null];
+          return [v.id, res.data || null, null];
         } catch (err) {
-          return [v.id, null, err?.message || null]; // server still enforces on create
+          return [v.id, null, err?.message || 'Could not get a price.'];
         }
       }));
       if (cancelled) return;
-      setFares(Object.fromEntries(entries.filter(([, f]) => f != null).map(([id, f]) => [id, f])));
+      const ok = entries.filter(([, q]) => q?.standardFare != null);
+      const any = ok[0]?.[1];
+      if (any) {
+        setSurge(any.surge || 1);
+        setFareMultipliers(any.multipliers || null);
+        setRouteKm(any.distanceKm ?? null);
+      }
+      setQuotes(Object.fromEntries(ok));
+      setFares(Object.fromEntries(ok.map(([id, q]) => [id, q.standardFare])));
+      setFareErrors(Object.fromEntries(entries.filter(([, q]) => q?.standardFare == null).map(([id, , e]) => [id, e || 'No price for this route.'])));
       // e.g. "Pickup and drop-off are 1712 km apart..." - show it on the sheet.
-      setFareError(entries.every(([, f]) => f == null) ? entries.find(([, , e]) => e)?.[2] || '' : '');
+      setFareError(ok.length ? '' : entries.find(([, , e]) => e)?.[2] || 'Could not get prices for this route.');
+      setFaresLoading(false);
     })();
     return () => { cancelled = true; };
   }, [step, pickupCoords, destCoords]);
@@ -302,6 +350,7 @@ export default function useRideFlow() {
     destRef.current = '';
     setDestination('');
     setDestCoords(null);
+    setPlaceMissing((m) => ({ ...m, dest: false }));
     setVehicleId('tuktuk');
     setOfferedPrice('');
     setAcceptedBid(null);
@@ -342,7 +391,8 @@ export default function useRideFlow() {
 
   const requestRide = useCallback(async () => {
     if (!destination.trim()) return;
-    const price = Number(offeredPrice);
+    // Never below the route's fair price (the server refuses that).
+    const price = Math.max(Number(offeredPrice) || 0, standardFare || 0);
     // The server checks the fare floor (standard fare); short rides can be
     // under Rs 50 now, so don't silently drop them here.
     if (!price || price <= 0) return;
@@ -354,18 +404,23 @@ export default function useRideFlow() {
       let pCoords = pickupCoords;
       let dCoords = destCoords;
 
+      // Server place search (the device geocoder put different places on
+      // one city point).
       if (!pCoords && pickup) {
-        const r = await Location.geocodeAsync(pickup);
-        if (r?.[0]) pCoords = { lat: r[0].latitude, lng: r[0].longitude };
+        pCoords = await resolvePlaceCoords(pickup);
+        if (pCoords) setPickupCoords(pCoords);
       }
       if (!dCoords && destination) {
-        const r = await Location.geocodeAsync(destination);
-        if (r?.[0]) dCoords = { lat: r[0].latitude, lng: r[0].longitude };
+        dCoords = await resolvePlaceCoords(destination);
+        if (dCoords) setDestCoords(dCoords);
       }
 
       if (!pCoords || !dCoords) {
-        setTripError('Could not determine location. Use the map pin to set pickup and destination.');
-        setCreatingTrip(false);
+        setPlaceMissing({ pickup: !pCoords, dest: !dCoords });
+        return;
+      }
+      if (metersBetween(pCoords, dCoords) < 300) {
+        setTripError('Pickup and destination must be more than 300 m apart. Change one of them on the map.');
         return;
       }
 
@@ -391,7 +446,7 @@ export default function useRideFlow() {
     } finally {
       setCreatingTrip(false);
     }
-  }, [destination, offeredPrice, pickup, pickupCoords, destCoords, vehicleId, payment]);
+  }, [destination, offeredPrice, standardFare, pickup, pickupCoords, destCoords, vehicleId, payment]);
 
   const acceptBid = useCallback(async (bid) => {
     if (acceptingRef.current) return; // double tap
@@ -437,7 +492,12 @@ export default function useRideFlow() {
     locating,
     standardFare,
     fares,
+    fareErrors,
     fareError,
+    faresLoading,
+    quotes,
+    placeMissing,
+    resolvingPlaces,
     surge,
     fareMultipliers,
     routeKm,

@@ -11,24 +11,18 @@ import {
   View,
 } from 'react-native';
 import { userApi } from '../../api/user.api';
+import { placeNameFor } from '../../utils/placeCoords';
 import { colors, radius, spacing, type } from '../../theme';
 
 const SAVED_ICON = { home: 'home', work: 'briefcase' };
 
-// Same as the home screen: GPS fix plus a short street address.
+// Same as the home screen: GPS fix plus the exact place name.
 async function resolveCurrentPosition() {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') return null;
-  const me = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-  const res = await Location.reverseGeocodeAsync({
-    latitude: me.coords.latitude,
-    longitude: me.coords.longitude,
-  });
-  const first = res?.[0];
-  const address = first
-    ? [first.name, first.street, first.district, first.city].filter(Boolean).slice(0, 2).join(', ')
-    : null;
-  return { address, coords: { lat: me.coords.latitude, lng: me.coords.longitude } };
+  const me = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
+  const coords = { lat: me.coords.latitude, lng: me.coords.longitude };
+  return { address: await placeNameFor(coords, me.coords.accuracy), coords };
 }
 
 const toPlace = (address, lat, lng) => ({
@@ -118,7 +112,7 @@ export default function PlacePicker({ label, value, onChange, placeholder, allow
       <Text style={styles.label}>{label}</Text>
       {!open ? (
         <Pressable style={styles.field} onPress={() => setOpen(true)}>
-          <Ionicons name="location-outline" size={18} color={value ? colors.primary : colors.textFaint} />
+          <Ionicons name="location-outline" size={18} color={value ? colors.text : colors.textFaint} />
           <Text style={[styles.fieldText, !value && styles.placeholder]} numberOfLines={2}>
             {value?.address || placeholder || 'Search a place'}
           </Text>
@@ -180,15 +174,15 @@ export default function PlacePicker({ label, value, onChange, placeholder, allow
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: spacing.md },
-  label: { ...type.eyebrow, color: colors.textMuted, marginBottom: 6 },
+  label: { ...type.label, color: colors.textMuted, marginBottom: 6 },
   field: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
-    paddingHorizontal: spacing.md + 2, paddingVertical: spacing.md,
+    backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    paddingHorizontal: spacing.md + 2, paddingVertical: spacing.md + 2,
   },
   fieldText: { ...type.body, color: colors.text, flex: 1 },
   placeholder: { color: colors.textFaint },
-  panel: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.primary, overflow: 'hidden' },
+  panel: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primary, overflow: 'hidden' },
   searchRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.divider },
   input: { flex: 1, paddingHorizontal: spacing.md + 2, paddingVertical: spacing.md, fontSize: 15, fontFamily: type.body.fontFamily, color: colors.text },
   closeBtn: { paddingHorizontal: spacing.md },

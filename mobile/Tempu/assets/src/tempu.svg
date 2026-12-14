@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="565" height="308" viewBox="0 0 565 308">
+  <!-- Tempu: Nepali Safa Tempo, electric three-wheeler, side view facing right -->
+  <defs>
+    <clipPath id="body">
+      <path d="M66,62 Q66,38 90,38 L286,38 Q310,38 310,62 L310,214 L76,214 Q66,214 66,204 Z"/>
+      <path d="M300,72 L318,72 C360,72 394,100 412,138 C452,144 476,166 476,194 Q476,214 454,214 L300,214 Z"/>
+    </clipPath>
+    <clipPath id="w1"><rect x="84" y="62" width="98" height="68" rx="10"/></clipPath>
+    <clipPath id="w2"><rect x="196" y="62" width="98" height="68" rx="10"/></clipPath>
+    <clipPath id="door"><path d="M318,86 C352,86 380,104 396,132 Q402,142 402,152 L402,200 Q402,206 396,206 L324,206 Q318,206 318,200 Z"/></clipPath>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.6"/>
+      <stop offset="0.3" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ground shadow -->
+  <ellipse cx="272" cy="293" rx="222" ry="9" fill="#000" fill-opacity="0.10"/>
+
+  <!-- chassis + rear step -->
+  <rect x="96" y="206" width="330" height="16" rx="6" fill="#2A2521"/>
+  <rect x="48" y="210" width="62" height="9" rx="4.5" fill="#2A2521"/>
+  <!-- front fork -->
+  <rect x="412" y="204" width="13" height="52" rx="5" fill="#3A342E"/>
+  <!-- mudguards -->
+  <path d="M90,250 A50,50 0 0 1 190,250" fill="none" stroke="#2A2521" stroke-width="6" stroke-linecap="round"/>
+  <path d="M375,256 A43,43 0 0 1 461,256" fill="none" stroke="#2A2521" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- grab handle at rear entry -->
+  <rect x="54" y="84" width="6" height="112" rx="3" fill="#2A2521"/>
+  <rect x="54" y="90" width="14" height="5" rx="2.5" fill="#2A2521"/>
+  <rect x="54" y="185" width="14" height="5" rx="2.5" fill="#2A2521"/>
+
+  <!-- soft rim so the light body reads on light backgrounds -->
+  <path d="M66,62 Q66,38 90,38 L286,38 Q310,38 310,62 L310,214 L76,214 Q66,214 66,204 Z" fill="#F7F3EE" stroke="#D6CBBE" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M300,72 L318,72 C360,72 394,100 412,138 C452,144 476,166 476,194 Q476,214 454,214 L300,214 Z" fill="#F7F3EE" stroke="#D6CBBE" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- body -->
+  <g clip-path="url(#body)">
+    <rect x="0" y="0" width="565" height="308" fill="#F7F3EE"/>
+    <rect x="0" y="38" width="565" height="180" fill="url(#sh)"/>
+    <rect x="66" y="38" width="8" height="180" fill="#E4DBD0" fill-opacity="0.7"/>
+    <!-- lower panel -->
+    <rect x="0" y="174" width="565" height="44" fill="#E4DBD0"/>
+    <rect x="0" y="204" width="565" height="12" fill="#D8CEC2"/>
+    <!-- orange belt line -->
+    <rect x="0" y="142" width="565" height="16" fill="#F26522"/>
+    <rect x="0" y="154" width="565" height="4" fill="#D9541A"/>
+    <!-- tail light -->
+    <rect x="66" y="162" width="8" height="24" rx="2" fill="#E5484D"/>
+  </g>
+
+  <!-- roof with rounded top edges, slightly overhanging -->
+  <path d="M58,44 Q58,24 80,24 L296,24 Q318,24 318,44 L318,46 L58,46 Z" fill="#EFE9E1" stroke="#D6CBBE" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="62" y="42" width="252" height="4" rx="2" fill="#D6CBBE"/>
+  <rect x="84" y="27" width="190" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.9"/>
+
+  <!-- two passenger windows -->
+  <g clip-path="url(#w1)"><rect x="84" y="62" width="98" height="68" fill="#2A2521"/><path d="M118,62 L142,62 L114,130 L90,130 Z" fill="#FFFFFF" fill-opacity="0.14"/><path d="M148,62 L155,62 L127,130 L120,130 Z" fill="#FFFFFF" fill-opacity="0.08"/></g>
+  <g clip-path="url(#w2)"><rect x="196" y="62" width="98" height="68" fill="#2A2521"/><path d="M230,62 L254,62 L226,130 L202,130 Z" fill="#FFFFFF" fill-opacity="0.14"/><path d="M260,62 L267,62 L239,130 L232,130 Z" fill="#FFFFFF" fill-opacity="0.08"/></g>
+
+  <!-- open driver doorway with curved windscreen -->
+  <g clip-path="url(#door)">
+    <rect x="310" y="80" width="100" height="130" fill="#2A2521"/>
+    <path d="M352,88 C372,96 390,114 402,140 L402,146 L366,146 Z" fill="#FFFFFF" fill-opacity="0.14"/>
+    <rect x="324" y="136" width="14" height="56" rx="5" fill="#3A342E"/>
+    <rect x="324" y="182" width="46" height="12" rx="5" fill="#3A342E"/>
+    <rect x="374" y="126" width="5" height="44" rx="2.5" fill="#3A342E" transform="rotate(-24 376 148)"/>
+  </g>
+  <!-- mirror -->
+  <rect x="414" y="104" width="4" height="22" rx="2" fill="#2A2521" transform="rotate(28 416 115)"/>
+  <rect x="418" y="92" width="10" height="16" rx="4" fill="#2A2521"/>
+
+  <!-- headlight -->
+  <ellipse cx="468" cy="174" rx="6" ry="10" fill="#FFD66B" transform="rotate(-16 468 174)"/>
+  <ellipse cx="469" cy="170" rx="2.2" ry="3.8" fill="#FFFFFF" fill-opacity="0.75"/>
+
+  <!-- EV badge -->
+  <rect x="242" y="164" width="36" height="16" rx="8" fill="#15803D"/>
+  <path d="M250,168.5 h8 v2 h-5.6 v2.5 h5 v2 h-5 v2.5 h5.6 v2 h-8 Z" fill="#FFFFFF"/>
+  <path d="M260,168.5 h2.4 l2.6,8 l2.6,-8 h2.4 l-3.8,11 h-2.4 Z" fill="#FFFFFF"/>
+
+  <!-- rear wheel (larger) -->
+  <circle cx="140" cy="250" r="42" fill="#1A1714"/>
+  <circle cx="140" cy="250" r="30" fill="#3A342E"/>
+  <circle cx="140" cy="250" r="25.4" fill="#1A1714"/>
+  <circle cx="140" cy="250" r="17.6" fill="#D9D4CE"/>
+  <circle cx="140" cy="250" r="6" fill="#A8A097"/>
+  <!-- single front wheel tucked under the nose -->
+  <circle cx="418" cy="256" r="36" fill="#1A1714"/>
+  <circle cx="418" cy="256" r="25.7" fill="#3A342E"/>
+  <circle cx="418" cy="256" r="21.6" fill="#1A1714"/>
+  <circle cx="418" cy="256" r="15" fill="#D9D4CE"/>
+  <circle cx="418" cy="256" r="5.2" fill="#A8A097"/>
+</svg>

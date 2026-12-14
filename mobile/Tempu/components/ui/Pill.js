@@ -2,8 +2,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, type } from '../../theme';
 
 const TONE = {
-  success: { bg: colors.primarySoft, fg: colors.primaryDark, dot: colors.primary },
-  warn: { bg: colors.warnSoft, fg: '#9a6b1f', dot: colors.warn },
+  success: { bg: colors.successSoft, fg: colors.success, dot: colors.success },
+  warn: { bg: colors.warnSoft, fg: colors.warn, dot: colors.warn },
   danger: { bg: colors.dangerSoft, fg: colors.danger, dot: colors.danger },
   neutral: { bg: colors.surfaceMuted, fg: colors.textMuted, dot: colors.textFaint },
 };

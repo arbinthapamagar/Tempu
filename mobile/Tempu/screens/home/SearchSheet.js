@@ -16,6 +16,7 @@ import { FlagIcon, PinIcon } from '../../components/Icons';
 import { confirm as hapticConfirm, pick as hapticPick } from '../../components/haptics';
 import { useAuth } from '../../context/AuthContext';
 import { userApi } from '../../api/user.api';
+import { savedPlaceCoords } from '../../utils/placeCoords';
 import { colors, radius, spacing, type } from '../../theme';
 import { fonts } from '../../theme/type';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
@@ -95,10 +96,11 @@ export default function SearchSheet({
   destination, setDestination,
   onPick, onBack, onSubmit,
   onPickPickupOnMap, onPickDestOnMap,
+  initialField = 'dest',
 }) {
   const { user } = useAuth();
   const savedAddresses = user?.savedAddresses || [];
-  const [activeField, setActiveField] = useState('dest');
+  const [activeField, setActiveField] = useState(initialField);
   const [places, setPlaces] = useState([]);
   const [searching, setSearching] = useState(false);
   const debounceRef = useRef(null);
@@ -162,7 +164,7 @@ export default function SearchSheet({
       }
     }
     if (activeField === 'pickup') {
-      setPickup(address); if (coords) setPickupCoords?.(coords);
+      setPickup(address, coords || undefined);
       setPlaces([]); setActiveField('dest');
       setTimeout(() => destRef.current?.focus(), 50);
     } else {
@@ -170,13 +172,15 @@ export default function SearchSheet({
     }
   };
 
-  const pickSaved = (address) => {
+  // Saved places carry their point; pass it on with the name.
+  const pickSaved = (saved) => {
     hapticPick();
+    const coords = savedPlaceCoords(saved) || undefined;
     if (activeField === 'pickup') {
-      setPickup(address); setPlaces([]); setActiveField('dest');
+      setPickup(saved.address, coords); setPlaces([]); setActiveField('dest');
       setTimeout(() => destRef.current?.focus(), 50);
     } else {
-      onPick(address);
+      onPick(saved.address, coords);
     }
   };
 
@@ -213,6 +217,7 @@ export default function SearchSheet({
                 onChangeText={setPickup}
                 onFocus={() => setActiveField('pickup')}
                 placeholder="Pickup location"
+                autoFocus={initialField === 'pickup'}
                 placeholderTextColor={colors.textFaint}
                 style={styles.textInput}
               />
@@ -221,6 +226,15 @@ export default function SearchSheet({
                   <Ionicons name="close-circle" size={17} color={colors.textFaint} />
                 </Pressable>
               ) : null}
+              <Pressable
+                style={styles.pinBtn}
+                onPress={() => { hapticConfirm(); onPickPickupOnMap?.(); }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Set pickup on map"
+              >
+                <Ionicons name="location-outline" size={17} color={colors.text} />
+              </Pressable>
             </View>
 
             <View style={styles.inputDivider} />
@@ -234,7 +248,7 @@ export default function SearchSheet({
                 onFocus={() => setActiveField('dest')}
                 placeholder="Where are you going?"
                 placeholderTextColor={colors.textFaint}
-                autoFocus
+                autoFocus={initialField !== 'pickup'}
                 style={styles.textInput}
                 returnKeyType="search"
                 onSubmitEditing={onSubmit}
@@ -244,21 +258,17 @@ export default function SearchSheet({
                   <Ionicons name="close-circle" size={17} color={colors.textFaint} />
                 </Pressable>
               ) : null}
+              <Pressable
+                style={styles.pinBtn}
+                onPress={() => { hapticConfirm(); onPickDestOnMap?.(); }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Set destination on map"
+              >
+                <Ionicons name="location-outline" size={17} color={colors.text} />
+              </Pressable>
             </View>
           </View>
-        </View>
-
-        {/* Map pick buttons */}
-        <View style={styles.mapBtns}>
-          <Pressable style={styles.mapBtn} onPress={() => { hapticConfirm(); onPickPickupOnMap?.(); }}>
-            <Ionicons name="locate" size={15} color={colors.primary} />
-            <Text style={styles.mapBtnText}>Set pickup on map</Text>
-          </Pressable>
-          <View style={styles.mapBtnDivider} />
-          <Pressable style={styles.mapBtn} onPress={() => { hapticConfirm(); onPickDestOnMap?.(); }}>
-            <Ionicons name="map-outline" size={15} color={colors.primary} />
-            <Text style={styles.mapBtnText}>Set drop-off on map</Text>
-          </Pressable>
         </View>
 
         <SearchMapPreview pickupCoords={pickupCoords} places={places} onPickPlace={pickPlace} />
@@ -280,9 +290,9 @@ export default function SearchSheet({
             <>
               <Text style={styles.sectionLabel}>Saved places</Text>
               {filteredSaved.map((s) => (
-                <Pressable key={s.label} style={styles.row} onPress={() => pickSaved(s.address)}>
-                  <View style={[styles.rowIcon, { backgroundColor: colors.primarySoft }]}>
-                    <Ionicons name={SAVED_ICON[s.label] || 'location'} size={16} color={colors.primaryDark} />
+                <Pressable key={s.label} style={styles.row} onPress={() => pickSaved(s)}>
+                  <View style={styles.rowIcon}>
+                    <Ionicons name={SAVED_ICON[s.label] || 'location'} size={16} color={colors.text} />
                   </View>
                   <View style={styles.rowText}>
                     <Text style={styles.rowTitle}>{s.label.charAt(0).toUpperCase() + s.label.slice(1)}</Text>
@@ -346,13 +356,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     // Rendered under the app's own top bar, so no status-bar inset here
     // (it left a large empty band above the title).
     paddingTop: 12,
     paddingBottom: 12,
     backgroundColor: colors.surface,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   backBtn: {
@@ -363,15 +373,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  topTitle: { color: colors.text, fontSize: 16, fontFamily: fonts.bodyBold },
+  topTitle: { color: colors.text, fontSize: 17, fontFamily: fonts.displayBold },
 
   kav: { flex: 1 },
 
   inputBlock: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
     gap: 12,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
@@ -399,7 +409,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surfaceMuted,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 2,
     gap: 8,
@@ -420,29 +430,21 @@ const styles = StyleSheet.create({
   },
   inputDivider: { height: 4 },
 
-  mapBtns: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
+  // Map-pin button at the right of each input.
+  pinBtn: {
+    width: 30, height: 30, borderRadius: 15,
+    backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: colors.border,
+    alignItems: 'center', justifyContent: 'center',
   },
-  mapBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
-  },
-  mapBtnDivider: { width: 1, backgroundColor: colors.divider },
-  mapBtnText: { fontSize: 13, color: colors.text, fontFamily: fonts.bodySemibold },
 
-  results: { flex: 1, paddingHorizontal: 16 },
+  results: { flex: 1, paddingHorizontal: 20 },
   mapPreview: {
     height: 190,
-    marginHorizontal: 16,
-    marginTop: 10,
+    marginHorizontal: 20,
+    marginTop: 12,
     marginBottom: 4,
-    borderRadius: radius.md,
+    borderRadius: radius.xl,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.border,
@@ -450,9 +452,9 @@ const styles = StyleSheet.create({
   pickupDot: {
     width: 18, height: 18, borderRadius: 9, backgroundColor: '#ffffff',
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 3,
+    shadowColor: colors.text, shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 3,
   },
-  pickupDotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#0F5C3A' },
+  pickupDotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.success },
   resultPin: {
     minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6,
     backgroundColor: colors.text, borderWidth: 2, borderColor: '#ffffff',
@@ -469,13 +471,13 @@ const styles = StyleSheet.create({
   loadingText: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.body },
 
   sectionLabel: {
-    fontSize: 11, fontFamily: fonts.bodyBold, color: colors.textMuted,
-    marginTop: 16, marginBottom: 4,
+    ...type.eyebrow, color: colors.textMuted,
+    marginTop: 20, marginBottom: 4,
   },
 
   row: {
     flexDirection: 'row', alignItems: 'center',
-    gap: 12, paddingVertical: 12,
+    gap: 14, paddingVertical: 14,
     borderBottomWidth: 1, borderBottomColor: colors.divider,
   },
   rowIcon: {

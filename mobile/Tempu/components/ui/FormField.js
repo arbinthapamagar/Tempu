@@ -30,18 +30,18 @@ export default function FormField({
 const styles = StyleSheet.create({
   wrap: { marginBottom: spacing.md },
   label: {
-    ...type.eyebrow,
+    ...type.label,
     color: colors.textMuted,
     marginBottom: 6,
   },
   input: {
     // White like every other text field (login, register, message boxes).
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: spacing.md + 2,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.md + 2,
     fontSize: 15,
     fontFamily: type.body.fontFamily,
     color: colors.text,

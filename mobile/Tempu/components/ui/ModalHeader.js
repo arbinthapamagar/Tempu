@@ -24,7 +24,7 @@ const styles = StyleSheet.create({
   close: {
     width: 32,
     height: 32,
-    borderRadius: radius.lg,
+    borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',

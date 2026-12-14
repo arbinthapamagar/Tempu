@@ -120,8 +120,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
   container: {
     flex: 1,
-    paddingHorizontal: 28,
-    paddingTop: 60,
+    paddingHorizontal: 24,
+    paddingTop: 48,
   },
   back: {
     width: 40,
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '45deg' }],
     marginLeft: 4,
   },
-  header: { marginBottom: 40 },
+  header: { marginBottom: 32 },
   // logo-wordmark.png is 1266x358 (~3.5:1); same size as the role-select header.
   brand: {
     height: 30,
@@ -152,6 +152,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 28,
     fontFamily: fonts.displayBold,
+    letterSpacing: -0.5,
     marginBottom: 8,
   },
   subtitle: {
@@ -170,18 +171,18 @@ const styles = StyleSheet.create({
   btn: {
     backgroundColor: colors.primary,
     paddingVertical: 16,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
     marginBottom: 20,
   },
   btnDisabled: { opacity: 0.5 },
-  btnText: { color: '#ffffff', fontSize: 16, fontFamily: fonts.bodySemibold },
+  btnText: { color: '#ffffff', fontSize: 16, fontFamily: fonts.bodyBold },
   resendRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 6,
   },
   resendLabel: { color: colors.textMuted, fontSize: 14, fontFamily: fonts.body },
-  resendLink: { color: colors.primary, fontSize: 14, fontFamily: fonts.bodySemibold },
+  resendLink: { color: colors.primaryDark, fontSize: 14, fontFamily: fonts.bodyBold },
   resendDisabled: { color: colors.textFaint },
 });

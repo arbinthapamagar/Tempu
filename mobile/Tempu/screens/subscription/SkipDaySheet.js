@@ -116,25 +116,25 @@ export default function SkipDaySheet({ sub, visible, onClose, onDone }) {
 function Pill({ label, icon, on, onPress, grow }) {
   return (
     <Pressable onPress={onPress} style={[styles.pill, grow && { flex: 1 }, on && styles.pillOn]} hitSlop={4}>
-      {icon ? <Ionicons name={icon} size={14} color={on ? '#fff' : colors.text} /> : null}
-      <Text style={[styles.pillText, on && { color: '#fff' }]} numberOfLines={1}>{label}</Text>
+      {icon ? <Ionicons name={icon} size={14} color={on ? colors.primaryDark : colors.text} /> : null}
+      <Text style={[styles.pillText, on && { color: colors.primaryDark }]} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.xl, paddingBottom: spacing.xxl },
+  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.xl, paddingBottom: spacing.xxl },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: spacing.md },
   title: { ...type.h2, color: colors.text },
   sub: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
   section: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.lg, marginBottom: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
-  pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: spacing.md, height: 40, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  pillOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: spacing.md, height: 42, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  pillOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   pillText: { ...type.caption, color: colors.text },
   note: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.lg, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surfaceMuted },
   noteText: { ...type.small, color: colors.textMuted, flex: 1 },
-  cta: { marginTop: spacing.lg, height: 50, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  cta: { marginTop: spacing.xl, height: 54, borderRadius: radius.lg, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   ctaText: { ...type.bodyBold, color: '#fff' },
 });
