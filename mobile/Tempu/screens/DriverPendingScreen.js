@@ -24,18 +24,40 @@ const STEP_ICON = {
   todo: { name: 'ellipse-outline', color: colors.textFaint },
 };
 
-export default function DriverPendingScreen() {
+// Shown when a passenger taps Driver mode before their application is
+// approved. `status` is the driver profile status; `onBack` returns to the
+// passenger app (no onBack = sign out is the only way out).
+const CLOSED_TEXT = {
+  rejected: {
+    title: 'Application not approved',
+    body: 'We could not approve your driver application. Contact support to fix your details and apply again.',
+  },
+  suspended: {
+    title: 'Driver account paused',
+    body: 'Your driver account is paused for now. Contact support to find out why and get back on the road.',
+  },
+};
+
+export default function DriverPendingScreen({ status = 'pending', onBack, onContact }) {
   const { logout } = useAuth();
+  const closed = CLOSED_TEXT[status];
 
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.inner}>
-        <Text style={styles.title}>Application sent</Text>
+        {onBack ? (
+          <Pressable onPress={onBack} hitSlop={10} style={styles.back} accessibilityLabel="Back">
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </Pressable>
+        ) : null}
+        <Text style={styles.title}>{closed ? closed.title : 'Application sent'}</Text>
         <Text style={styles.body}>
-          We're checking your vehicle and licence details. You can start taking rides once
-          it's approved.
+          {closed
+            ? closed.body
+            : "We're checking your vehicle and licence details. You can start taking rides once it's approved."}
         </Text>
 
+        {closed ? null : (
         <View style={styles.steps}>
           {STEPS.map((s, i) => (
             <View key={s.text} style={[styles.step, i === STEPS.length - 1 && styles.stepLast]}>
@@ -46,10 +68,22 @@ export default function DriverPendingScreen() {
             </View>
           ))}
         </View>
+        )}
 
-        <Pressable style={styles.btn} onPress={logout}>
-          <Text style={styles.btnText}>Sign out</Text>
-        </Pressable>
+        {closed && onContact ? (
+          <Pressable style={[styles.btn, styles.btnPrimary]} onPress={onContact}>
+            <Text style={[styles.btnText, { color: '#fff' }]}>Contact support</Text>
+          </Pressable>
+        ) : null}
+        {onBack ? (
+          <Pressable style={styles.btn} onPress={onBack}>
+            <Text style={styles.btnText}>Back to rides</Text>
+          </Pressable>
+        ) : (
+          <Pressable style={styles.btn} onPress={logout}>
+            <Text style={styles.btnText}>Sign out</Text>
+          </Pressable>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -106,5 +140,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     alignItems: 'center',
   },
+  btnPrimary: { backgroundColor: colors.text, borderColor: colors.text, marginBottom: 12 },
+  back: { position: 'absolute', top: 16, left: 20, zIndex: 1 },
   btnText: { color: colors.text, fontSize: 15, fontFamily: fonts.bodySemibold },
 });

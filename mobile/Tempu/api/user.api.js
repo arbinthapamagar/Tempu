@@ -57,10 +57,24 @@ export const userApi = {
   // Subscriptions
   getMySubscriptions: () => api.get('/users/subscriptions'),
   createSubscription: (data) => api.post('/users/subscriptions', data),
+  quoteSubscription: (data) => api.post('/users/subscriptions/quote', data),
+  // Driver: monthly plans
+  getDriverSubscriptionSettings: () => api.get('/users/driver/subscription-settings'),
+  saveDriverSubscriptionSettings: (data) => api.put('/users/driver/subscription-settings', data),
+  getDriverSubscriptionRuns: (date) => api.get(`/users/driver/subscription-runs${date ? `?date=${date}` : ''}`),
+  reportSubscriptionDayOff: (data) => api.post('/users/driver/subscription-day-off', data),
+  sendSubscriptionEmergency: (data) => api.post('/users/driver/subscription-emergency', data),
+  cancelSubscriptionDayOff: (date) => api.del(`/users/driver/subscription-day-off${date ? `?date=${date}` : ''}`),
+  reportSubscriptionRiderNoShow: (subscriptionId, leg) => api.post('/users/driver/subscription-no-show', { subscriptionId, leg }),
   getSubscriptionById: (id) => api.get(`/users/subscriptions/${id}`),
   cancelSubscription: (id) => api.put(`/users/subscriptions/${id}/cancel`),
   pauseSubscription: (id) => api.put(`/users/subscriptions/${id}/pause`),
   resumeSubscription: (id) => api.put(`/users/subscriptions/${id}/resume`),
+  // Passenger: "no ride that day", undo it, and "driver didn't come".
+  skipSubscriptionDay: (id, body) => api.post(`/users/subscriptions/${id}/skip`, body),
+  unskipSubscriptionDay: (id, date) => api.del(`/users/subscriptions/${id}/skip?date=${date}`),
+  reportSubscriptionDriverNoShow: (id, leg) => api.post(`/users/subscriptions/${id}/driver-no-show`, { leg }),
+  getPlanDriverProfile: (id, driverId) => api.get(`/users/subscriptions/${id}/drivers/${driverId}`),
 
   // Support
   getSupportSettings: () => api.get('/users/support/settings'),

@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,23 +13,56 @@ import {
 import RefreshControl from '../components/RefreshControl';
 import { userApi } from '../api/user.api';
 import { colors } from '../theme/colors';
-import { radius, spacing, type, shadow } from '../theme';
+import { radius, spacing, type } from '../theme';
+import PlanSignup, { PURPOSES, WEEKDAYS } from './subscription/PlanSignup';
+import { timeLabel } from './subscription/TimePicker';
+import SkipDaySheet from './subscription/SkipDaySheet';
+import PlanDriverProfile from './subscription/PlanDriverProfile';
 
-const PLAN_INFO = {
-  parent: {
-    name: 'Parent plan',
-    tagline: 'Daily school runs for your child',
-    features: [
-      'Dedicated driver assigned',
-      'Live trip tracking',
-      'Monthly billing',
-      'Backup driver support',
-      'Missed day deductions',
-    ],
-    price: 5000,
-    period: 'month',
-  },
-};
+const PLAN_FEATURES = [
+  'Same Tempu driver every day',
+  'Fixed pickup and return times',
+  'About 10% cheaper than paying per ride',
+  'Backup driver if yours is sick',
+];
+
+// Older plans used plan: 'parent' (school runs) with childName / schoolName.
+function planTitle(sub) {
+  if (sub.plan === 'parent') return 'Parent plan';
+  const p = PURPOSES[sub.purpose];
+  return p && sub.purpose !== 'other' ? `${p.label} plan` : 'Monthly plan';
+}
+
+function routeLabels(sub) {
+  if (sub.plan === 'parent') return { from: 'Home', to: 'School' };
+  return PURPOSES[sub.purpose] || PURPOSES.other;
+}
+
+function daysLabel(days) {
+  if (!Array.isArray(days) || !days.length) return 'Sun - Fri';
+  const sorted = [...days].sort();
+  if (sorted.length === 7) return 'Every day';
+  if (sorted.join() === '0,1,2,3,4,5') return 'Sun - Fri';
+  return sorted.map((d) => WEEKDAYS[d]).join(', ');
+}
+
+function driverName(d) {
+  return d?.userId?.name || 'Driver';
+}
+
+function todayLine(sub) {
+  const t = sub.today;
+  if (!t) return null;
+  if (sub.status !== 'active' || !t.running) return 'No ride today';
+  const legsCount = sub.dropoffTime ? 2 : 1;
+  if (t.skipped?.length >= legsCount) return 'No ride today: you skipped it';
+  if (t.finding) return sub.primaryDriver ? 'Today: finding a replacement driver' : 'Today: finding your driver';
+  const who = t.driver ? `${t.driver.name || 'Driver'}${t.driver.vehiclePlate ? ` (${t.driver.vehiclePlate})` : ''}` : null;
+  const why = { sick: 'is sick', personal: 'is away', vehicle_issue: 'has a vehicle problem' }[t.reason] || 'is off';
+  const partly = t.skipped?.length ? ` (${t.skipped[0] === 'go' ? 'going' : 'return'} ride skipped)` : '';
+  if (t.covering) return `Today your usual driver ${why}: ${who || 'a backup driver'} is covering${partly}`;
+  return who ? `Today: ${who}${partly}` : `Ride today${partly}`;
+}
 
 function formatDate(value) {
   if (!value) return '-';
@@ -44,6 +78,7 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
   const [subscriptions, setSubscriptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [signingUp, setSigningUp] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -61,7 +96,7 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
 
   const onRefresh = () => { setRefreshing(true); load(); };
 
-  const activeSubscription = subscriptions.find((s) => s.status === 'active' || s.status === 'paused');
+  const activeSubs = subscriptions.filter((s) => s.status === 'active' || s.status === 'paused');
 
   const handlePause = async (id) => {
     try {
@@ -99,8 +134,11 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
     ]);
   };
 
-  const handleSubscribe = async (plan) => {
-    Alert.alert('Coming soon', `${PLAN_INFO[plan]?.name} sign-up flow will be available soon.`);
+  const onSignedUp = () => {
+    setSigningUp(false);
+    setTab('active');
+    setLoading(true);
+    load();
   };
 
   return (
@@ -118,29 +156,37 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
       )}
 
       <View style={styles.tabs}>
-        <Pressable style={[styles.tab, tab === 'active' && styles.tabActive]} onPress={() => setTab('active')}>
-          <Text style={[styles.tabText, tab === 'active' && styles.tabTextActive]}>My plan</Text>
+        <Pressable style={[styles.tab, tab === 'active' && !signingUp && styles.tabActive]} onPress={() => { setSigningUp(false); setTab('active'); }}>
+          <Text style={[styles.tabText, tab === 'active' && !signingUp && styles.tabTextActive]}>My plan</Text>
         </Pressable>
-        <Pressable style={[styles.tab, tab === 'browse' && styles.tabActive]} onPress={() => setTab('browse')}>
-          <Text style={[styles.tabText, tab === 'browse' && styles.tabTextActive]}>Browse plans</Text>
+        <Pressable style={[styles.tab, (tab === 'browse' || signingUp) && styles.tabActive]} onPress={() => { setSigningUp(false); setTab('browse'); }}>
+          <Text style={[styles.tabText, (tab === 'browse' || signingUp) && styles.tabTextActive]}>Browse plans</Text>
         </Pressable>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
-        {tab === 'active' ? (
+        {signingUp ? (
+          <PlanSignup onDone={onSignedUp} onCancel={() => setSigningUp(false)} />
+        ) : tab === 'active' ? (
           loading ? (
             <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
-          ) : activeSubscription ? (
-            <ActiveSubscription
-              sub={activeSubscription}
-              onPause={() => handlePause(activeSubscription._id)}
-              onResume={() => handleResume(activeSubscription._id)}
-              onCancel={() => handleCancel(activeSubscription._id)}
-            />
+          ) : activeSubs.length ? (
+            activeSubs.map((sub, i) => (
+              <View key={sub._id} style={i > 0 && styles.subGap}>
+                <ActiveSubscription
+                  onChanged={load}
+                  sub={sub}
+                  onPause={() => handlePause(sub._id)}
+                  onResume={() => handleResume(sub._id)}
+                  onCancel={() => handleCancel(sub._id)}
+                />
+              </View>
+            ))
           ) : (
             <View style={styles.emptyWrap}>
               <Text style={styles.emptyTitle}>No active plan</Text>
@@ -151,110 +197,206 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
             </View>
           )
         ) : (
-          <>
-            {Object.entries(PLAN_INFO).map(([id, plan]) => (
-              <PlanCard key={id} plan={{ id, ...plan }} onSubscribe={() => handleSubscribe(id)} />
-            ))}
-          </>
+          <PlanCard onSignUp={() => setSigningUp(true)} />
         )}
       </ScrollView>
     </View>
   );
 }
 
-function ActiveSubscription({ sub, onPause, onResume, onCancel }) {
-  const info = PLAN_INFO[sub.plan] || {};
+// One plan as a compact card: the essentials up top, the rest behind
+// "Show details".
+function ActiveSubscription({ sub, onPause, onResume, onCancel, onChanged }) {
+  const [open, setOpen] = useState(false);
+  const [skipOpen, setSkipOpen] = useState(false);
+  const [profileId, setProfileId] = useState(null);
+  const skips = sub.upcomingSkips || [];
+  const lateLegs = sub.today?.driverLateLegs || [];
+
+  const undoSkip = (date) => {
+    Alert.alert('Ride that day after all?', 'Your driver will be told you are riding.', [
+      { text: 'No', style: 'cancel' },
+      {
+        text: 'Yes, I\'m riding',
+        onPress: async () => {
+          try {
+            await userApi.unskipSubscriptionDay(sub._id, date);
+            onChanged?.();
+          } catch (e) {
+            Alert.alert('Could not undo', e?.message || 'Please try again.');
+          }
+        },
+      },
+    ]);
+  };
+
+  // "Driver didn't come": shown 15 min after a ride's time if nobody came.
+  const driverLate = (leg) => {
+    Alert.alert('Driver didn\'t come?', 'We\'ll tell the Tempu office right away and add a free day to your plan.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Report',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await userApi.reportSubscriptionDriverNoShow(sub._id, leg);
+            Alert.alert('Reported', res?.message || 'The office has been told.');
+            onChanged?.();
+          } catch (e) {
+            Alert.alert('Could not report', e?.message || 'Please try again.');
+          }
+        },
+      },
+    ]);
+  };
+  const labels = routeLabels(sub);
+  const isOld = sub.plan === 'parent';
+  const primary = sub.primaryDriver;
+  const backups = (sub.backupDrivers || []).filter(Boolean);
+  const covers = sub.upcomingCovers || [];
+  const today = todayLine(sub);
+  const riderName = sub.riderName || sub.childName;
+  const phone = primary?.userId?.phone;
+  const paused = sub.status === 'paused';
+
   return (
-    <View>
-      <View style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <View style={styles.heroPlanPill}>
-            <Text style={styles.heroPlanPillText}>{info.tagline ? 'Active plan' : 'Subscription'}</Text>
-          </View>
-          <View style={styles.heroStatus}>
-            <View style={styles.heroStatusDot} />
-            <Text style={styles.heroStatusText}>{sub.status}</Text>
-          </View>
+    <View style={styles.planBox}>
+      <View style={styles.boxTop}>
+        <Text style={styles.boxTitle} numberOfLines={1}>{planTitle(sub)}</Text>
+        <View style={[styles.statusPill, paused && styles.statusPillPaused]}>
+          <Text style={[styles.statusText, paused && styles.statusTextPaused]}>{sub.status}</Text>
         </View>
-        <Text style={styles.heroTitle}>{info.name || sub.plan}</Text>
-        {!!info.tagline && <Text style={styles.heroTagline}>{info.tagline}</Text>}
-        <Text style={styles.heroPrice}>
-          Rs {sub.monthlyPrice?.toLocaleString()} <Text style={styles.heroPer}>/ month</Text>
+      </View>
+      <Text style={styles.boxRoute} numberOfLines={2}>{labels.from} → {labels.to}</Text>
+      <Text style={styles.boxTimes}>
+        {sub.pickupTime ? timeLabel(sub.pickupTime) : '-'}
+        {sub.dropoffTime ? `, back ${timeLabel(sub.dropoffTime)}` : ', one way'} · {daysLabel(sub.days)}
+      </Text>
+
+      {!!today && (
+        <Pressable
+          style={styles.todayCard}
+          disabled={!sub.today?.covering || !sub.today?.driver?._id}
+          onPress={() => setProfileId(sub.today.driver._id)}
+        >
+          <Ionicons name="today-outline" size={16} color={colors.primary} />
+          <Text style={styles.todayText}>{today}</Text>
+          {sub.today?.covering && sub.today?.driver?._id ? <Ionicons name="chevron-forward" size={14} color={colors.textMuted} /> : null}
+        </Pressable>
+      )}
+
+      {lateLegs.map((leg) => (
+        <Pressable key={leg} style={styles.lateBtn} onPress={() => driverLate(leg)}>
+          <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
+          <Text style={styles.lateText}>Driver didn't come for the {leg === 'go' ? 'going' : 'return'} ride?</Text>
+        </Pressable>
+      ))}
+
+      {skips.map((k) => (
+        <View key={k.date} style={styles.skipRow}>
+          <Ionicons name="close-circle-outline" size={16} color={colors.textMuted} />
+          <Text style={styles.skipText} numberOfLines={1}>
+            {formatDate(k.date)} · {k.legs === 'both' ? 'no ride' : k.legs === 'go' ? 'no going ride' : 'no return ride'}
+            {k.extended ? ' · +1 day' : ''}
+          </Text>
+          <Pressable onPress={() => undoSkip(k.date)} hitSlop={8}>
+            <Text style={styles.undoText}>Undo</Text>
+          </Pressable>
+        </View>
+      ))}
+
+      <View style={styles.driverRow}>
+        <Ionicons name={primary ? 'person-circle-outline' : 'time-outline'} size={22} color={colors.textMuted} />
+        {/* Tap the driver for their full profile, documents and police report. */}
+        <Pressable style={{ flex: 1 }} disabled={!primary} onPress={() => setProfileId(primary?._id)}>
+          {primary ? (
+            <>
+              <Text style={styles.driverName}>{driverName(primary)}</Text>
+              <Text style={styles.driverMeta} numberOfLines={1}>
+                {[primary.vehiclePlate, primary.rating != null ? `★ ${Number(primary.rating).toFixed(1)}` : null].filter(Boolean).join(' · ')}
+              </Text>
+            </>
+          ) : (
+            <Text style={styles.driverMeta}>Finding your Tempu driver. We'll let you know.</Text>
+          )}
+          {primary ? <Text style={styles.profileLink}>View profile and documents</Text> : null}
+        </Pressable>
+        {!!phone && (
+          <Pressable style={styles.callBtn} onPress={() => Linking.openURL(`tel:${phone}`)} hitSlop={6}>
+            <Ionicons name="call" size={16} color="#fff" />
+          </Pressable>
+        )}
+      </View>
+
+      <View style={styles.boxFoot}>
+        <Text style={styles.boxPrice}>
+          Rs {sub.monthlyPrice?.toLocaleString()}<Text style={styles.boxPer}> /month · until {formatDate(sub.endDate)}</Text>
         </Text>
-        <View style={styles.heroRenewsPill}>
-          <Text style={styles.heroRenews}>Active until {formatDate(sub.endDate)}</Text>
+        {sub.status === 'active' && (
+          <Pressable onPress={() => setSkipOpen(true)} hitSlop={8} style={[styles.moreBtn, { marginRight: spacing.md }]}>
+            <Ionicons name="calendar-clear-outline" size={14} color={colors.primary} />
+            <Text style={styles.moreText}>Skip a day</Text>
+          </Pressable>
+        )}
+        <Pressable onPress={() => setOpen((o) => !o)} hitSlop={8} style={styles.moreBtn}>
+          <Text style={styles.moreText}>{open ? 'Hide' : 'Details'}</Text>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.primary} />
+        </Pressable>
+      </View>
+
+      {open && (
+        <View style={styles.details}>
+          <Row label={labels.from} value={sub.pickup?.address} />
+          <Row label={labels.to} value={sub.dropoff?.address} />
+          {!!riderName && <Row label={isOld || sub.purpose === 'school' ? 'Student' : 'Rider'} value={riderName} />}
+          {!!sub.riderPhone && <Row label="Rider phone" value={sub.riderPhone} />}
+          {!!sub.schoolName && <Row label="School" value={sub.schoolName} />}
+          {backups.length ? backups.map((b, i) => (
+            <Pressable key={b._id || i} onPress={() => setProfileId(b._id)}>
+              <Row label={`Backup ${i + 1}`} value={`${driverName(b)}  ›`} />
+            </Pressable>
+          )) : <Row label="Backups" value="None yet" />}
+          {covers.map((c, i) => (
+            <Row key={`${c.date}-${i}`} label={formatDate(c.date)} value={c.covered ? 'Backup driver covering' : 'Finding a cover driver'} />
+          ))}
+          <Row label="Started" value={formatDate(sub.startDate)} />
+          {sub.counts ? (
+            <Row label="Skipped / no-shows" value={`${sub.counts.skipped} skipped · you missed ${sub.counts.riderNoShows} · driver missed ${sub.counts.driverNoShows}`} />
+          ) : null}
+          <Row label="Missed days" value={String(sub.missedDays?.length ?? 0)} last />
+
+          <View style={styles.actionRow}>
+            <Pressable style={styles.pauseBtn} onPress={paused ? onResume : onPause}>
+              <Text style={styles.pauseBtnText}>{paused ? 'Resume' : 'Pause'}</Text>
+            </Pressable>
+            <Pressable style={styles.cancelBtn} onPress={onCancel}>
+              <Text style={styles.cancelBtnText}>Cancel plan</Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
-
-      {sub.plan === 'parent' && sub.childName && (
-        <>
-          <Text style={styles.sectionTitle}>Child</Text>
-          <View style={styles.card}>
-            <Row label="Name" value={sub.childName} />
-            {sub.childAge != null && <Row label="Age" value={`${sub.childAge} yrs`} />}
-            {sub.schoolName && <Row label="School" value={sub.schoolName} last />}
-          </View>
-        </>
       )}
-
-      {sub.plan === 'business' && sub.businessName && (
-        <>
-          <Text style={styles.sectionTitle}>Business</Text>
-          <View style={styles.card}>
-            <Row label="Name" value={sub.businessName} />
-            {sub.businessAddress && <Row label="Address" value={sub.businessAddress} />}
-            {sub.goodsType && <Row label="Goods" value={sub.goodsType} last />}
-          </View>
-        </>
-      )}
-
-      <Text style={styles.sectionTitle}>Schedule</Text>
-      <View style={styles.card}>
-        <Row label="Pickup" value={`${sub.pickup?.address}${sub.pickupTime ? ` · ${sub.pickupTime}` : ''}`} />
-        <Row label="Drop-off" value={`${sub.dropoff?.address}${sub.dropoffTime ? ` · ${sub.dropoffTime}` : ''}`} />
-        <Row label="Vehicle" value={sub.vehicleType} last />
-      </View>
-
-      <Text style={styles.sectionTitle}>Billing</Text>
-      <View style={styles.card}>
-        <Row label="Started" value={formatDate(sub.startDate)} />
-        <Row label="Missed days" value={String(sub.missedDays?.length ?? 0)} last />
-      </View>
-
-      {sub.status === 'paused' ? (
-        <Pressable style={styles.pauseBtn} onPress={onResume}>
-          <Text style={styles.pauseBtnText}>Resume subscription</Text>
-        </Pressable>
-      ) : (
-        <Pressable style={styles.pauseBtn} onPress={onPause}>
-          <Text style={styles.pauseBtnText}>Pause subscription</Text>
-        </Pressable>
-      )}
-      <Pressable style={styles.cancelBtn} onPress={onCancel}>
-        <Text style={styles.cancelBtnText}>Cancel plan</Text>
-      </Pressable>
+      <SkipDaySheet sub={sub} visible={skipOpen} onClose={() => setSkipOpen(false)} onDone={onChanged} />
+      <PlanDriverProfile planId={sub._id} driverId={profileId} visible={!!profileId} onClose={() => setProfileId(null)} />
     </View>
   );
 }
 
-function PlanCard({ plan, onSubscribe }) {
+function PlanCard({ onSignUp }) {
   return (
     <View style={styles.planCard}>
-      <Text style={styles.planName}>{plan.name}</Text>
-      <Text style={styles.planTag}>{plan.tagline}</Text>
-      <Text style={styles.planPrice}>
-        Rs {plan.price.toLocaleString()}<Text style={styles.planPer}> / {plan.period}</Text>
-      </Text>
+      <Text style={styles.planName}>Monthly Tempu plan</Text>
+      <Text style={styles.planTag}>A regular ride to school, work or hospital and back, at the same times each day.</Text>
+      <Text style={styles.planPer}>Price depends on your route. You see it before you sign up.</Text>
       <View style={styles.featureList}>
-        {plan.features.map((f, i) => (
-          <View key={i} style={styles.featureRow}>
+        {PLAN_FEATURES.map((f) => (
+          <View key={f} style={styles.featureRow}>
             <Ionicons name="checkmark" size={18} color={colors.success} />
             <Text style={styles.featureText}>{f}</Text>
           </View>
         ))}
       </View>
-      <Pressable style={styles.subscribeBtn} onPress={onSubscribe}>
-        <Text style={styles.subscribeBtnText}>Subscribe</Text>
+      <Pressable style={styles.subscribeBtn} onPress={onSignUp}>
+        <Text style={styles.subscribeBtnText}>Sign up</Text>
       </Pressable>
     </View>
   );
@@ -314,14 +456,36 @@ const styles = StyleSheet.create({
 
   sectionTitle: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.md },
   card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, overflow: 'hidden' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.divider },
   rowLast: { borderBottomWidth: 0 },
   rowLabel: { ...type.small, color: colors.textMuted },
-  rowValue: { ...type.bodyBold, color: colors.text, maxWidth: '60%', textTransform: 'capitalize' },
+  rowValue: { ...type.bodyBold, color: colors.text, flexShrink: 1, textAlign: 'right' },
 
-  pauseBtn: { marginTop: spacing.xxl, paddingVertical: spacing.lg, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, alignItems: 'center' },
+  planBox: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
+  boxTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  boxTitle: { ...type.h2, color: colors.text, flex: 1 },
+  statusPill: { paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(21,128,61,0.10)' },
+  statusPillPaused: { backgroundColor: colors.surfaceMuted },
+  statusText: { ...type.micro, color: colors.success, textTransform: 'capitalize' },
+  statusTextPaused: { color: colors.textMuted },
+  boxRoute: { ...type.bodyBold, color: colors.text },
+  boxTimes: { ...type.small, color: colors.textMuted },
+  boxFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.divider },
+  boxPrice: { ...type.bodyBold, color: colors.text, flex: 1 },
+  boxPer: { ...type.small, color: colors.textMuted },
+  moreBtn: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  lateBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderRadius: radius.md, backgroundColor: colors.dangerSoft },
+  lateText: { ...type.caption, color: colors.danger, flex: 1 },
+  skipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  skipText: { ...type.small, color: colors.textMuted, flex: 1 },
+  undoText: { ...type.caption, color: colors.primary },
+  profileLink: { ...type.caption, color: colors.primary, marginTop: 2 },
+  moreText: { ...type.caption, color: colors.primary },
+  details: { marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, borderTopWidth: 1, borderTopColor: colors.divider },
+  actionRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.lg },
+  pauseBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, alignItems: 'center' },
   pauseBtnText: { ...type.bodyBold, color: colors.text },
-  cancelBtn: { marginTop: spacing.md, paddingVertical: spacing.lg, borderRadius: 12, backgroundColor: colors.dangerSoft, alignItems: 'center' },
+  cancelBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: 12, backgroundColor: colors.dangerSoft, alignItems: 'center' },
   cancelBtnText: { ...type.bodyBold, color: colors.danger },
 
   planCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.xl, marginBottom: spacing.lg },
@@ -330,7 +494,18 @@ const styles = StyleSheet.create({
   planName: { ...type.h1, color: colors.text },
   planTag: { ...type.body, color: colors.textMuted, marginTop: spacing.xs },
   planPrice: { color: colors.text, fontSize: 30, fontFamily: type.display.fontFamily, marginTop: spacing.md, letterSpacing: -0.5 },
-  planPer: { ...type.caption, color: colors.textMuted },
+  planPer: { ...type.caption, color: colors.textMuted, marginTop: spacing.md },
+
+  subGap: { marginTop: spacing.md },
+  todayCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderRadius: radius.md, backgroundColor: colors.primarySoft },
+  todayText: { ...type.small, color: colors.text, flex: 1 },
+  rowEnd: { marginTop: -1, height: 1, backgroundColor: colors.surface },
+  driverRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
+  driverName: { ...type.bodyBold, color: colors.text },
+  driverMeta: { ...type.small, color: colors.textMuted, marginTop: 2 },
+  callBtn: { width: 34, height: 34, borderRadius: radius.pill, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' },
+  backupWrap: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.divider },
+  backupNames: { ...type.bodyBold, color: colors.text, marginTop: 2 },
   featureList: { marginTop: spacing.lg, gap: spacing.md },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   featureCheck: { color: colors.primary, fontSize: 12, fontFamily: type.bodyBold.fontFamily, width: 22, height: 22, lineHeight: 22, textAlign: 'center', borderRadius: radius.pill, backgroundColor: colors.primarySoft, overflow: 'hidden' },

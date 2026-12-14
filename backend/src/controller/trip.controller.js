@@ -10,7 +10,7 @@ import { tiersFor, compatibleTypes, metresBetween } from '../config/dispatch.js'
 import { computeStandardFare, MAX_TRIP_KM } from '../utils/fareCalc.js';
 import { customerCancelStanding, driverCancelStanding, surgeForPickup } from '../utils/standingService.js';
 import { blockMessage } from '../utils/cancelPolicy.js';
-import { computeRideFee } from '../utils/rideFee.js';
+import { computeRideFee, rideFeeNote, driverNet } from '../utils/rideFee.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -20,7 +20,7 @@ import { canTransition, startSource, arrivalChange } from '../utils/tripFlow.js'
 const MIN_TRIP_METRES = 300;
 
 const createTrip = asyncHandler(async (req, res) => {
-    const { vehicleType, offeredPrice, paymentMethod, pickup, dropoff, distance, duration } = req.body;
+    const { vehicleType, offeredPrice, paymentMethod, pickup, dropoff, duration } = req.body;
 
     if (!vehicleType || !offeredPrice || !pickup || !dropoff) {
         throw new apiError(400, 'vehicleType, offeredPrice, pickup, and dropoff are required');
@@ -48,7 +48,7 @@ const createTrip = asyncHandler(async (req, res) => {
     if (standing.blocked) throw new apiError(403, blockMessage(standing, 'customer'));
 
     // Bid floor: the offer must be at least the standard fare from Pricing Control
-    // (with the demand-zone multiplier at the pickup).
+    // (night rate in Nepal time, rain boost and the demand zone at the pickup).
     const pricing = await Pricing.findOne({ key: 'global' });
     if (pricing) {
         const [lng0, lat0] = pickup.location.coordinates.map(Number);
@@ -79,7 +79,9 @@ const createTrip = asyncHandler(async (req, res) => {
         paymentMethod: paymentMethod || 'cash',
         pickup,
         dropoff,
-        distance: distance || null,
+        // A-to-B km, so drivers can see the trip length and Rs per km.
+        // Worked out here, not taken from the app, so it can't be faked.
+        distance: Math.round(metres) / 1000,
         duration: duration || null,
     });
 
@@ -269,10 +271,7 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
             driver.totalRides += 1;
 
             const finalPrice = trip.finalPrice || trip.offeredPrice;
-            // Flat per-ride platform fee based on the AGREED price and the
-            // driver's ride number (already incremented above). The tiers/amounts
-            // come from the admin-editable Pricing config (driverFee), falling
-            // back to sensible defaults.
+            // Tempu fee: driverFee.percent (default 5%) of the agreed price.
             const pricingDoc = await Pricing.findOne({ key: 'global' }).select('driverFee').lean();
             const platformFee = computeRideFee(finalPrice, driver.totalRides, pricingDoc?.driverFee);
             // The commission is collected from the driver's prepaid top-up
@@ -281,6 +280,7 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
             const driverEarning = parseFloat(finalPrice.toFixed(2));
 
             trip.platformFee = platformFee;
+            trip.driverNet = driverNet(finalPrice, platformFee);
             trip.paymentStatus = trip.paymentMethod === 'wallet' ? 'paid' : 'pending';
             trip.finalPrice = finalPrice;
 
@@ -298,7 +298,7 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
                 [
                     { userId: trip.userId, tripId: trip._id, amount: finalPrice, type: 'trip_payment', method: trip.paymentMethod, status: 'completed' },
                     { driverId: driver._id, tripId: trip._id, amount: driverEarning, type: 'trip_earning', method: trip.paymentMethod, status: 'completed' },
-                    { driverId: driver._id, tripId: trip._id, amount: platformFee, type: 'platform_fee', method: trip.paymentMethod, status: 'completed', note: `Per-ride fee (ride #${driver.totalRides}, fare NPR ${finalPrice})` },
+                    { driverId: driver._id, tripId: trip._id, amount: platformFee, type: 'platform_fee', method: trip.paymentMethod, status: 'completed', note: rideFeeNote(finalPrice, driver.totalRides, pricingDoc?.driverFee) },
                 ],
                 // Mongoose 9 refuses a multi-doc create() with a session unless
                 // ordered — this threw on every trip completion.
@@ -313,7 +313,7 @@ const updateTripStatusByDriver = asyncHandler(async (req, res) => {
             if (trip.paymentMethod === 'wallet') {
                 driver.walletBalance = parseFloat(((driver.walletBalance || 0) + driverEarning).toFixed(2));
             }
-            // Debit the flat fee from the driver's prepaid top-up balance. May go
+            // Debit the fee from the driver's prepaid top-up balance. May go
             // negative — the driver then has to top up to keep a healthy balance.
             driver.topupBalance = parseFloat(((driver.topupBalance || 0) - platformFee).toFixed(2));
 

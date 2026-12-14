@@ -5,9 +5,11 @@ import { Notification } from '../models/notification.model.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { compatibleTypes, isDispatchExpired, isWithinCurrentRing } from '../config/dispatch.js';
+import { compatibleTypes, isDispatchExpired, isWithinCurrentRing, metresBetween } from '../config/dispatch.js';
 import { driverCancelStanding } from '../utils/standingService.js';
 import { blockMessage } from '../utils/cancelPolicy.js';
+import { computeRideFee, topupBlockReason } from '../utils/rideFee.js';
+import { loadDriverFee } from '../utils/driverFeeConfig.js';
 
 const createBid = asyncHandler(async (req, res) => {
     const { tripId, amount, message } = req.body;
@@ -19,6 +21,14 @@ const createBid = asyncHandler(async (req, res) => {
     if (!driver.isOnline) throw new apiError(400, 'You must be online to place bids');
     const standing = await driverCancelStanding(driver._id);
     if (standing.blocked) throw new apiError(403, blockMessage(standing, 'driver'));
+
+    // The fee for this fare must already be in the driver's top-up.
+    const bidAmount = parseFloat(amount);
+    if (!Number.isFinite(bidAmount) || bidAmount <= 0) throw new apiError(400, 'Enter a valid amount');
+    const feeCfg = await loadDriverFee();
+    const fee = computeRideFee(bidAmount, (driver.totalRides || 0) + 1, feeCfg);
+    const short = topupBlockReason(driver.topupBalance, fee, feeCfg, 'bid');
+    if (short) throw new apiError(402, short);
 
     const trip = await Trip.findById(tripId);
     if (!trip) throw new apiError(404, 'Trip not found');
@@ -54,7 +64,7 @@ const createBid = asyncHandler(async (req, res) => {
     const bid = await Bid.create({
         tripId,
         driverId: driver._id,
-        amount: parseFloat(amount),
+        amount: bidAmount,
         message: message || null,
         expiresAt,
     });
@@ -98,7 +108,18 @@ const getBidsForTrip = asyncHandler(async (req, res) => {
             populate: { path: 'userId', select: 'name avatarUrl' },
         });
 
-    return res.status(200).json(new apiResponse(200, bids, 'Bids fetched'));
+    // How far each bidding driver is from the pickup, for the rider's list.
+    const pickup = trip.pickup?.location?.coordinates;
+    const out = bids.map((b) => {
+        const o = b.toObject();
+        const at = o.driverId?.currentLocation?.coordinates;
+        if (pickup && at?.length === 2 && (at[0] || at[1])) {
+            o.driverToPickupKm = Math.round(metresBetween(at, pickup)) / 1000;
+        }
+        return o;
+    });
+
+    return res.status(200).json(new apiResponse(200, out, 'Bids fetched'));
 });
 
 const acceptBid = asyncHandler(async (req, res) => {
@@ -133,7 +154,15 @@ const acceptBid = asyncHandler(async (req, res) => {
         { status: 'rejected' }
     );
 
-    await Driver.findByIdAndUpdate(bid.driverId, { isOnRide: true });
+    const driver = await Driver.findByIdAndUpdate(bid.driverId, { isOnRide: true }, { new: true }).select('currentLocation');
+
+    // Km from the driver to the pickup, so per-km earnings are exact later.
+    const at = driver?.currentLocation?.coordinates;
+    const pickup = trip.pickup?.location?.coordinates;
+    if (pickup && at?.length === 2 && (at[0] || at[1])) {
+        trip.driverToPickupKm = Math.round(metresBetween(at, pickup)) / 1000;
+        await Trip.updateOne({ _id: trip._id }, { $set: { driverToPickupKm: trip.driverToPickupKm } });
+    }
 
     await Notification.create({
         driverId: bid.driverId,

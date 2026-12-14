@@ -4,7 +4,7 @@ import { Save, ChevronRight, ArrowLeft, Plus, ChevronDown, MapPin } from '@/comp
 import { PageHeader } from '../../components/shared/PageHeader'
 import { TableSpinner } from '../../components/ui/Spinner'
 import { Button } from '../../components/ui/Button'
-import { AdminControls } from './AdminControls'
+import { AdminControls, BoostStatus } from './AdminControls'
 import { CityDetail } from './CityDetail'
 import { pricingApi } from '../../api/pricing.api'
 import { getActiveSlot, currentHour, VEHICLE_KEYS } from '../../utils/fareCalc'
@@ -35,6 +35,9 @@ function Dashboard({ initial }) {
     profitMarginPercent: c.profitMarginPercent,
     minPerKm: c.minPerKm,
     premium: c.premium,
+    night: c.night,
+    demand: c.demand,
+    maxCombinedMultiplier: c.maxCombinedMultiplier,
     timeSlots: c.timeSlots,
     longDistanceDiscount: c.longDistanceDiscount,
     driverFee: c.driverFee,
@@ -112,6 +115,8 @@ function Dashboard({ initial }) {
         description="Pick a city to manage its fares. Global rates below apply to every city."
         actions={<Button icon={Save} onClick={() => save.mutate()} loading={save.isPending}>Save</Button>}
       />
+
+      <div className="mb-4 max-w-xl"><BoostStatus premium={config.premium} /></div>
 
       {/* City picker */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">

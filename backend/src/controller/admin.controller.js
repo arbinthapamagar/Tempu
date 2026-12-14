@@ -5,6 +5,7 @@ import { Document } from '../models/doeument.model.js';
 import { Trip } from '../models/trip.model.js';
 import { Bid } from '../models/bid.model.js';
 import { Subscription } from '../models/subscription.model.js';
+import { addHistory } from '../utils/subscriptionMatch.js';
 import { Transaction } from '../models/transaction.model.js';
 import { Withdrawal } from '../models/withdrawal.model.js';
 import { Pricing, defaultPricing, VEHICLE_TYPES } from '../models/pricing.model.js';
@@ -861,6 +862,13 @@ const getDrivers = asyncHandler(async (req, res) => {
         if (!Number.isNaN(minEarnings)) filter.earnings.$gte = minEarnings;
         if (!Number.isNaN(maxEarnings)) filter.earnings.$lte = maxEarnings;
     }
+    // Search by driver name, phone or plate.
+    const term = String(search || '').trim().slice(0, 60);
+    if (term) {
+        const rx = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const users = await User.find({ $or: [{ name: rx }, { phone: rx }] }).select('_id').limit(500).lean();
+        filter.$or = [{ vehiclePlate: rx }, { userId: { $in: users.map((u) => u._id) } }];
+    }
 
     let query = Driver.find(filter)
         .sort({ createdAt: -1 })
@@ -1207,6 +1215,49 @@ const getPricing = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, pricing, 'Pricing fetched'));
 });
 
+// Checks the rain boost, night rate, demand tiers and cap (multipliers 1-3,
+// hours 0-23). Throws 400 on a bad value.
+function validateSurgeSettings(body) {
+    const mult = (v, name) => {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 1 || n > 3) throw new apiError(400, `${name} must be between 1 and 3`);
+    };
+    const hour = (v, name) => {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 0 || n > 23) throw new apiError(400, `${name} must be an hour 0-23`);
+    };
+    const count = (v, name) => {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 1 || n > 100) throw new apiError(400, `${name} must be a whole number 1-100`);
+    };
+    const p = body.premium;
+    if (p && typeof p === 'object') {
+        if (p.multiplier != null) mult(p.multiplier, 'Premium multiplier');
+        if (p.until != null && p.until !== '' && !Number.isFinite(new Date(p.until).getTime())) {
+            throw new apiError(400, 'Invalid premium end time');
+        }
+        if (p.until === '') p.until = null;
+    }
+    const n = body.night;
+    if (n && typeof n === 'object') {
+        if (n.startHour != null) hour(n.startHour, 'Night start');
+        if (n.endHour != null) hour(n.endHour, 'Night end');
+        if (n.multiplier != null) mult(n.multiplier, 'Night multiplier');
+        if (n.enabled != null) n.enabled = !!n.enabled;
+    }
+    const d = body.demand;
+    if (d && typeof d === 'object') {
+        if (d.busyExtra != null) count(d.busyExtra, 'Busy threshold');
+        if (d.massiveExtra != null) count(d.massiveExtra, 'Very busy threshold');
+        if (d.busyMultiplier != null) mult(d.busyMultiplier, 'Busy multiplier');
+        if (d.massiveMultiplier != null) mult(d.massiveMultiplier, 'Very busy multiplier');
+        if (d.busyExtra != null && d.massiveExtra != null && Number(d.massiveExtra) <= Number(d.busyExtra)) {
+            throw new apiError(400, 'Very busy threshold must be above the busy threshold');
+        }
+    }
+    if (body.maxCombinedMultiplier != null) mult(body.maxCombinedMultiplier, 'Combined cap');
+}
+
 // Replaces the editable config. The admin UI sends the whole object; we assign
 // known top-level sections and let the schema coerce/validate types.
 const updatePricing = asyncHandler(async (req, res) => {
@@ -1222,6 +1273,31 @@ const updatePricing = asyncHandler(async (req, res) => {
             const v = parseFloat(body[f]);
             if (isNaN(v) || v < 0) throw new apiError(400, `Invalid ${f}`);
             pricing[f] = v;
+        }
+    }
+
+    validateSurgeSettings(body);
+    for (const f of ['night', 'demand']) {
+        if (body[f] && typeof body[f] === 'object') {
+            pricing[f] = { ...pricing[f]?.toObject?.() ?? pricing[f], ...body[f] };
+            pricing.markModified(f);
+        }
+    }
+    if (body.maxCombinedMultiplier != null) pricing.maxCombinedMultiplier = Number(body.maxCombinedMultiplier);
+
+    // Driver fee: percent of fare (0-30) and minimum top-up to go online (>= 0).
+    if (body.driverFee && typeof body.driverFee === 'object') {
+        const df = body.driverFee;
+        for (const k of ['percent', 'minBalance']) if (df[k] === '') delete df[k];
+        if (df.percent != null) {
+            const v = parseFloat(df.percent);
+            if (isNaN(v) || v < 0 || v > 30) throw new apiError(400, 'Tempu fee must be between 0 and 30 %');
+            df.percent = v;
+        }
+        if (df.minBalance != null) {
+            const v = parseFloat(df.minBalance);
+            if (isNaN(v) || v < 0) throw new apiError(400, 'Minimum top-up must be 0 or more');
+            df.minBalance = v;
         }
     }
 
@@ -1791,7 +1867,9 @@ const getSubscriptionById = asyncHandler(async (req, res) => {
 
     const subscription = await Subscription.findById(req.params.id)
         .populate('userId', 'name phone email')
-        .populate({ path: 'primaryDriver', populate: { path: 'userId', select: 'name phone' } });
+        .populate({ path: 'primaryDriver', populate: { path: 'userId', select: 'name phone' } })
+        .populate({ path: 'backupDrivers', populate: { path: 'userId', select: 'name phone' } })
+        .populate({ path: 'dayCovers.offDriver dayCovers.coverDriver', select: 'vehiclePlate userId', populate: { path: 'userId', select: 'name phone' } });
     if (!subscription) throw new apiError(404, 'Subscription not found');
     return res.status(200).json(new apiResponse(200, subscription, 'Subscription fetched'));
 });
@@ -1803,27 +1881,14 @@ const updateSubscriptionStatus = asyncHandler(async (req, res) => {
     const validStatuses = ['active', 'paused', 'cancelled', 'expired'];
     if (!validStatuses.includes(status)) throw new apiError(400, `Status must be one of: ${validStatuses.join(', ')}`);
 
-    const subscription = await Subscription.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    const subscription = await Subscription.findById(req.params.id);
     if (!subscription) throw new apiError(404, 'Subscription not found');
+    if (subscription.status !== status) {
+        addHistory(subscription, { action: `Status ${subscription.status} to ${status}`, by: 'admin', byName: req.admin.name });
+        subscription.status = status;
+        await subscription.save();
+    }
     return res.status(200).json(new apiResponse(200, subscription, 'Subscription status updated'));
-});
-
-const assignDriverToSubscription = asyncHandler(async (req, res) => {
-    if (!req.admin.permissions.manageSubscriptions) throw new apiError(403, 'Insufficient permissions');
-
-    const { driverId } = req.body;
-    const driver = await Driver.findById(driverId);
-    if (!driver) throw new apiError(404, 'Driver not found');
-    if (driver.status !== 'approved') throw new apiError(400, 'Driver must be approved');
-
-    const subscription = await Subscription.findByIdAndUpdate(
-        req.params.id,
-        { primaryDriver: driverId },
-        { new: true }
-    ).populate('userId', 'name phone');
-    if (!subscription) throw new apiError(404, 'Subscription not found');
-
-    return res.status(200).json(new apiResponse(200, subscription, 'Driver assigned to subscription'));
 });
 
 // Support
@@ -1831,13 +1896,15 @@ const assignDriverToSubscription = asyncHandler(async (req, res) => {
 const getSupportTickets = asyncHandler(async (req, res) => {
     if (!req.admin.permissions.handleSupport) throw new apiError(403, 'Insufficient permissions');
 
-    const { page = 1, limit = 20, status, category, assigned } = req.query;
+    const { page = 1, limit = 20, status, category, assigned, priority } = req.query;
     const limitNum = Math.min(parseInt(limit) || 20, 100);
     const skip = (parseInt(page) - 1) * limitNum;
 
     const filter = {};
     if (status) filter.status = status;
     if (category) filter.category = category;
+    if (priority === 'emergency') filter.isEmergency = true;
+    else if (priority === 'normal') filter.isEmergency = { $ne: true };
 
     // Role-based visibility, enforced on the server (never trusted to the client):
     //   - Moderators are HARD-scoped to their own assigned tickets. They never
@@ -1858,8 +1925,9 @@ const getSupportTickets = asyncHandler(async (req, res) => {
     const countMatch = isSupervisor ? {} : { assignedTo: req.admin._id };
 
     const [tickets, total, byStatus] = await Promise.all([
+        // Emergency tickets first (true sorts before false and missing).
         SupportTicket.find(filter)
-            .sort({ createdAt: -1 })
+            .sort({ isEmergency: -1, createdAt: -1 })
             .skip(skip)
             .limit(limitNum)
             .populate('userId', 'name phone email avatarUrl')
@@ -2077,6 +2145,12 @@ const updateSupportSettings = asyncHandler(async (req, res) => {
     }
     // Working hours shown to customers in the AI's opening greeting.
     if (typeof req.body.workingHours === 'string') s.workingHours = req.body.workingHours.trim();
+    // Emergency line for monthly-plan drivers (blank clears it).
+    if (typeof req.body.monthlyEmergencyPhone === 'string') {
+        const phone = req.body.monthlyEmergencyPhone.trim().slice(0, 20);
+        if (phone && !/^[+\d][\d\s-]{5,19}$/.test(phone)) throw new apiError(400, 'Enter a valid phone number');
+        s.monthlyEmergencyPhone = phone || null;
+    }
     s.updatedBy = req.admin._id;
     await s.save();
 
@@ -2504,7 +2578,7 @@ export {
     getAllDocuments, verifyDocument, rejectDocument, updateDocument, deleteDocument, seedTestDocument,
     getTrips, getTripByIdAdmin, getTripBids, cancelTripAdmin,
     getTransactions, getTransactionById, getTransactionSummary, exportTransactions,
-    getSubscriptions, getSubscriptionById, updateSubscriptionStatus, assignDriverToSubscription,
+    getSubscriptions, getSubscriptionById, updateSubscriptionStatus,
     getSupportTickets, getSupportTicketById, updateTicketStatus, replyToTicket, assignTicket, addTicketComment, editTicketComment, deleteTicketComment, deleteTicket, getSupportAgents, getSupportAgentRatings, getSupportSettingsAdmin, updateSupportSettings,
     getMapSettingsAdmin, updateMapSettings, testMapSettings,
     broadcastNotification, getNotificationHistory, getNotificationRecipients,

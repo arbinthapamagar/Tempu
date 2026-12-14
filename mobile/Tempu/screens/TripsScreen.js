@@ -280,7 +280,8 @@ export default function TripsScreen() {
                     {t.status === 'completed' && t.driverId && !t.isRatedByRider ? (
                       <TripRating
                         title="Rate this ride"
-                        submit={(rating, comment) => userApi.createReview({ tripId: t._id, rating, comment })}
+                        about="driver"
+                        submit={(rating, comment, tags) => userApi.createReview({ tripId: t._id, rating, comment, tags })}
                         onDone={() =>
                           setTrips((prev) => prev.map((x) => (x._id === t._id ? { ...x, isRatedByRider: true } : x)))
                         }

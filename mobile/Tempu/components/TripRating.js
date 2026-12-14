@@ -4,24 +4,36 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button } from './ui';
 import { colors, radius, spacing } from '../theme';
 import { fonts } from '../theme/type';
+import { REVIEW_TAGS } from '../utils/reviewTags';
 
 const LABEL = ['', 'Bad', 'Not great', 'Okay', 'Good', 'Great'];
 const STAR = '#E8A317';
 
 // Post-trip rating, used by both sides (rider rates driver, driver rates
-// rider). `submit(score, note)` must hit the API and may throw; "already
+// rider). `about` is who is being rated ('driver' or 'rider') and picks the
+// quick tags. `submit(score, note, tags)` must hit the API and may throw; "already
 // rated" is treated as done so a retry after a lost response doesn't trap
 // the user on this screen.
-export default function TripRating({ title, name, submit, onDone }) {
+export default function TripRating({ title, name, about = 'driver', submit, onDone }) {
   const [score, setScore] = useState(0);
   const [note, setNote] = useState('');
+  const [tags, setTags] = useState([]);
+  // 4-5 stars: what went well. 1-3 stars: what went wrong.
+  const tagSet = REVIEW_TAGS[about] || REVIEW_TAGS.driver;
+  const options = score >= 4 ? tagSet.good : tagSet.bad;
+  const rate = (n) => {
+    // Switching between good and bad drops tags from the other list.
+    if ((n >= 4) !== (score >= 4)) setTags([]);
+    setScore(n);
+  };
+  const toggle = (t) => setTags((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
   const [busy, setBusy] = useState(false);
 
   const send = async () => {
     if (!score || busy) return;
     setBusy(true);
     try {
-      await submit(score, note.trim());
+      await submit(score, note.trim(), tags);
       onDone();
     } catch (err) {
       if (/already rated/i.test(err?.message || '')) onDone();
@@ -39,7 +51,7 @@ export default function TripRating({ title, name, submit, onDone }) {
         {[1, 2, 3, 4, 5].map((n) => (
           <Pressable
             key={n}
-            onPress={() => setScore(n)}
+            onPress={() => rate(n)}
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}
@@ -53,6 +65,27 @@ export default function TripRating({ title, name, submit, onDone }) {
         ))}
       </View>
       <Text style={styles.label}>{score ? LABEL[score] : 'Tap to rate'}</Text>
+      {score ? (
+        <>
+          <Text style={styles.tagHead}>{score >= 4 ? 'What went well?' : 'What went wrong?'}</Text>
+          <View style={styles.tags}>
+            {options.map((t) => {
+              const on = tags.includes(t);
+              return (
+                <Pressable
+                  key={t}
+                  onPress={() => toggle(t)}
+                  style={[styles.tag, on && styles.tagOn]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                >
+                  <Text style={[styles.tagText, on && styles.tagTextOn]}>{t}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
       {score ? (
         <TextInput
           value={note}
@@ -75,6 +108,19 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },
   name: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, marginTop: 2 },
   stars: { flexDirection: 'row', gap: 10, marginTop: spacing.md },
+  tagHead: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text, marginBottom: 8 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.md },
+  tag: {
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  tagOn: { backgroundColor: colors.text, borderColor: colors.text },
+  tagText: { fontFamily: fonts.body, fontSize: 13, color: colors.text },
+  tagTextOn: { color: '#ffffff' },
   label: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 6, marginBottom: spacing.md },
   note: {
     minHeight: 64,

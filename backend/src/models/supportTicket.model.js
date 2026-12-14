@@ -17,6 +17,20 @@ const supportTicketSchema = new mongoose.Schema(
             type: String,
             required: true,
         },
+        // Emergency tickets (e.g. a monthly-plan driver who is suddenly sick)
+        // go to the top of the admin queue.
+        priority: { type: String, enum: ['normal', 'emergency'], default: 'normal', index: true },
+        // Same as priority === 'emergency'; a boolean so old tickets (no field) sort last.
+        isEmergency: { type: Boolean, default: false, index: true },
+        subscriptionEmergency: {
+            type: {
+                date: { type: String },
+                reason: { type: String },
+                driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver' },
+                handled: { type: Boolean, default: false },
+            },
+            default: null,
+        },
         category: {
             type: String,
             enum: [

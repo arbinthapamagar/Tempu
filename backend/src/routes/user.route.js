@@ -9,8 +9,8 @@ import { getNotifications, markAsRead, markAllAsRead, deleteNotification } from 
 import { getTripHistory, getTripById, getFareQuote, getActiveTrip, getMyStanding, getDemandZones } from '../controller/users/user.trip.controller.js';
 import { createReview, getMyReviews, driverCreateReview } from '../controller/users/user.review.controller.js';
 import {
-    getMySubscriptions, createSubscription, getSubscriptionById,
-    cancelSubscription, pauseSubscription, resumeSubscription,
+    getMySubscriptions, quoteSubscription, createSubscription, getSubscriptionById,
+    cancelSubscription, pauseSubscription, resumeSubscription, skipDay, unskipDay, reportDriverNoShow, getPlanDriverProfile,
 } from '../controller/users/user.subscription.controller.js';
 import { createTicket, getMyTickets, getTicketById, addMessage, getSupportConfig, rateTicket } from '../controller/users/user.support.controller.js';
 import {
@@ -18,6 +18,9 @@ import {
     goOnline, goOffline, updateDriverLocation, getNearbyTrips, getMyEarnings,
     requestWithdrawal, getMyWithdrawals, getEarningsBreakdown,
 } from '../controller/users/user.driver.controller.js';
+import {
+    getSubscriptionSettings, updateSubscriptionSettings, getSubscriptionRuns, reportDayOff, cancelDayOff, reportRiderNoShow, sendEmergency,
+} from '../controller/users/user.driverSubscription.controller.js';
 import { triggerEmergency, getMyEmergencies } from '../controller/users/user.emergency.controller.js';
 import { autocomplete as geoAutocomplete, placeDetails as geoPlaceDetails, directions as geoDirections } from '../controller/geo.controller.js';
 import { verifyDriverProfile } from '../middlewares/driver.middleware.js';
@@ -78,11 +81,16 @@ userRouter.get('/reviews', getMyReviews);
 
 // Subscriptions
 userRouter.get('/subscriptions', getMySubscriptions);
+userRouter.post('/subscriptions/quote', quoteSubscription);
 userRouter.post('/subscriptions', createSubscription);
 userRouter.get('/subscriptions/:id', getSubscriptionById);
 userRouter.put('/subscriptions/:id/cancel', cancelSubscription);
 userRouter.put('/subscriptions/:id/pause', pauseSubscription);
 userRouter.put('/subscriptions/:id/resume', resumeSubscription);
+userRouter.post('/subscriptions/:id/skip', skipDay);
+userRouter.delete('/subscriptions/:id/skip', unskipDay);
+userRouter.post('/subscriptions/:id/driver-no-show', reportDriverNoShow);
+userRouter.get('/subscriptions/:id/drivers/:driverId', getPlanDriverProfile);
 
 // Support Tickets
 userRouter.get('/support/settings', getSupportConfig);
@@ -111,5 +119,14 @@ userRouter.post('/driver/topup/initiate', verifyDriverProfile, initiateTopup('dr
 userRouter.get('/driver/topup/:id', verifyDriverProfile, getTopupStatus('driver'));
 userRouter.post('/driver/withdrawals', verifyDriverProfile, requestWithdrawal);
 userRouter.get('/driver/withdrawals', verifyDriverProfile, getMyWithdrawals);
+
+// Driver: monthly plans (sign-up, daily runs, day off with backup cover)
+userRouter.get('/driver/subscription-settings', verifyDriverProfile, getSubscriptionSettings);
+userRouter.put('/driver/subscription-settings', verifyDriverProfile, updateSubscriptionSettings);
+userRouter.get('/driver/subscription-runs', verifyDriverProfile, getSubscriptionRuns);
+userRouter.post('/driver/subscription-day-off', verifyDriverProfile, reportDayOff);
+userRouter.delete('/driver/subscription-day-off', verifyDriverProfile, cancelDayOff);
+userRouter.post('/driver/subscription-no-show', verifyDriverProfile, reportRiderNoShow);
+userRouter.post('/driver/subscription-emergency', verifyDriverProfile, sendEmergency);
 
 export { userRouter };

@@ -75,7 +75,15 @@ function formatDateTime(value) {
   });
 }
 
-export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubscription, onSwitchToDriver, onSwitchToPassenger, initialModal, onInitialModalShown }) {
+const DRIVER_CARD = {
+  approved: { title: 'Switch to Driver mode', sub: 'Go online and accept ride requests' },
+  pending: { title: 'Driver mode', sub: 'Your application is in review' },
+  rejected: { title: 'Driver mode', sub: 'See your application' },
+  suspended: { title: 'Driver mode', sub: 'See your driver account' },
+  none: { title: 'Become a driver', sub: 'Earn with your Tempu, scooter or delivery vehicle' },
+};
+
+export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubscription, onSwitchToDriver, onSwitchToPassenger, initialModal, onInitialModalShown, driverStatus: appDriverStatus }) {
   const { user, logout, refreshUser } = useAuth();
 
   const [driverProfile, setDriverProfile] = useState(null);
@@ -163,6 +171,8 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
   };
 
   const isDriver = driverStatus === 'approved';
+  // Driver card text: the app's status wins, then this screen's own lookup.
+  const ds = DRIVER_CARD[appDriverStatus || driverStatus] ? (appDriverStatus || driverStatus) : 'none';
 
   // Load saved addresses + check driver profile. Reused by pull-to-refresh.
   const load = useCallback(async () => {
@@ -427,13 +437,13 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
 
         <LevelCard as={onSwitchToPassenger ? 'driver' : 'customer'} />
 
-        {isDriver && onSwitchToDriver && (
+        {onSwitchToDriver && (
           <Pressable style={styles.switchModeCard} onPress={onSwitchToDriver}>
             <View style={styles.switchModeLeft}>
               <Ionicons name="car-sport" size={20} color="#fff" />
               <View>
-                <Text style={styles.switchModeTitle}>Switch to Driver mode</Text>
-                <Text style={styles.switchModeSub}>Go online and accept ride requests</Text>
+                <Text style={styles.switchModeTitle}>{DRIVER_CARD[ds].title}</Text>
+                <Text style={styles.switchModeSub}>{DRIVER_CARD[ds].sub}</Text>
               </View>
             </View>
             <Ionicons name="arrow-forward" size={18} color="#fff" />

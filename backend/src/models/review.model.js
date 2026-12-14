@@ -33,6 +33,11 @@ const reviewSchema = new mongoose.Schema(
             type: String,
             default: null,
         },
+        // Quick tags picked after the ride (see utils/reviewTags.js).
+        tags: {
+            type: [String],
+            default: [],
+        },
 
         reviewType: {
             type: String,

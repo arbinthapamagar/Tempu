@@ -25,14 +25,92 @@ export function getActiveSlot(timeSlots = [], hour) {
   }) || null;
 }
 
+// Defaults for settings older pricing docs may not have yet.
+export const NIGHT_DEFAULTS = { enabled: true, startHour: 20, endHour: 6, multiplier: 1.3 };
+export const DEMAND_DEFAULTS = { busyExtra: 2, busyMultiplier: 1.5, massiveExtra: 5, massiveMultiplier: 2 };
+export const DEFAULT_MAX_COMBINED = 3;
+
+const plain = (o) => (o && typeof o.toObject === 'function' ? o.toObject() : o) || {};
+const numOr = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? d : Number(v));
+
+export function nightOf(config) {
+  const n = plain(config?.night);
+  return {
+    enabled: n.enabled == null ? NIGHT_DEFAULTS.enabled : !!n.enabled,
+    startHour: numOr(n.startHour, NIGHT_DEFAULTS.startHour),
+    endHour: numOr(n.endHour, NIGHT_DEFAULTS.endHour),
+    multiplier: numOr(n.multiplier, NIGHT_DEFAULTS.multiplier),
+  };
+}
+
+export function demandOf(config) {
+  const d = plain(config?.demand);
+  return Object.fromEntries(Object.keys(DEMAND_DEFAULTS).map((k) => [k, numOr(d[k], DEMAND_DEFAULTS[k])]));
+}
+
+export function maxCombinedOf(config) {
+  const v = numOr(config?.maxCombinedMultiplier, DEFAULT_MAX_COMBINED);
+  return v >= 1 ? v : DEFAULT_MAX_COMBINED;
+}
+
+// Hour of the day in Nepal (UTC+5:45, no daylight saving).
+export function nepalHour(now = new Date()) {
+  return new Date(new Date(now).getTime() + 345 * 60000).getUTCHours();
+}
+
+export function inHours(hour, start, end) {
+  if (start === end) return false;
+  if (start < end) return hour >= start && hour < end;
+  return hour >= start || hour < end; // wraps past midnight
+}
+
+export function isNight(config, hour) {
+  const n = nightOf(config);
+  return n.enabled && n.multiplier > 0 && inHours(hour, n.startHour, n.endHour);
+}
+
+// The rain/event premium only counts until `premium.until` (null = no end).
+export function premiumActive(config, now = new Date()) {
+  const until = config?.premium?.until;
+  if (!until) return true;
+  const t = new Date(until).getTime();
+  return !Number.isFinite(t) || t > new Date(now).getTime();
+}
+
+// Night, weather and demand multipliers for a ride, capped together.
+export function fareMultipliers(config, { hour, surge = 1, now = new Date(), cityName = null } = {}) {
+  const h = hour == null ? nepalHour(now) : hour;
+  const night = isNight(config, h) ? nightOf(config).multiplier : 1;
+
+  const city = cityName ? config?.cities?.find((c) => c.name === cityName) : null;
+  let weather = null;
+  if (city?.premiumOverride) {
+    const m = Number(city.premiumMultiplier) || 1;
+    if (m !== 1) weather = { multiplier: m, label: config?.premium?.label || 'Premium' };
+  } else if (config?.premium?.applyToAllCities && premiumActive(config, now)) {
+    const m = Number(config.premium.multiplier) || 1;
+    if (m !== 1) weather = { multiplier: m, label: config.premium.label || 'Premium' };
+  }
+
+  const s = Number(surge);
+  const demand = Number.isFinite(s) && s > 1 ? s : 1;
+
+  const raw = night * (weather?.multiplier || 1) * demand;
+  const max = maxCombinedOf(config);
+  const capped = raw > max;
+  const combined = Math.round((capped ? max : raw) * 100) / 100;
+  return { night, weather, demand, combined, capped };
+}
+
 // Returns the standard fare (Rs, rounded) or null if the vehicle isn't priced.
-export function computeStandardFare(config, { vehicleType, distanceKm, cityName = null, hour, surge = 1 }) {
+// hour is the Nepal hour (0-23); left out, it is worked out from `now`.
+export function computeStandardFare(config, { vehicleType, distanceKm, cityName = null, hour, surge = 1, now = new Date() }) {
   const v = config?.vehicles?.[vehicleType];
   if (!v) return null;
 
   // Rides under the minimum are billed as the minimum.
   const dist = Math.max(Number(distanceKm) || 0, MIN_BILLABLE_KM);
-  const h = hour == null ? new Date().getHours() : hour;
+  const h = hour == null ? nepalHour(now) : hour;
   const efficiency = Number(v.efficiency) || 1;
 
   const elecPerKm = (Number(config.electricityCost) || 0) / efficiency;
@@ -43,13 +121,11 @@ export function computeStandardFare(config, { vehicleType, distanceKm, cityName 
   const city = cityName ? config.cities?.find((c) => c.name === cityName) : null;
   perKm *= Number(city?.zoneMultiplier) || 1;
 
-  let premium = 1;
-  if (city?.premiumOverride) premium = Number(city.premiumMultiplier) || 1;
-  else if (config.premium?.applyToAllCities) premium = Number(config.premium?.multiplier) || 1;
-  perKm *= premium;
-
-  const slot = getActiveSlot(config.timeSlots, h);
-  perKm *= slot ? (Number(slot.multiplier) || 1) : 1;
+  // Night rate replaces the time slot, so night isn't charged twice.
+  if (!isNight(config, h)) {
+    const slot = getActiveSlot(config.timeSlots, h);
+    perKm *= slot ? (Number(slot.multiplier) || 1) : 1;
+  }
 
   const ld = config.longDistanceDiscount || {};
   if (ld.enabled && dist > (Number(ld.thresholdKm) || 0)) {
@@ -59,9 +135,8 @@ export function computeStandardFare(config, { vehicleType, distanceKm, cityName 
   // Never below the fair minimum per km.
   perKm = Math.max(perKm, minPerKmOf(config));
 
-  // High demand where the ride starts (demand zones, 1x-2x).
-  const s = Number(surge);
-  if (Number.isFinite(s) && s > 1) perKm *= Math.min(s, 2);
+  // Night x weather x demand, on top of the floor (capped together).
+  perKm *= fareMultipliers(config, { hour: h, surge, now, cityName }).combined;
 
   let baseFare = Number(v.baseFare) || 0;
   const ov = city?.vehicleOverrides?.[vehicleType];

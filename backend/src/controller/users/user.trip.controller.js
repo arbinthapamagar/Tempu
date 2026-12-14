@@ -1,9 +1,9 @@
 import { Trip } from '../../models/trip.model.js';
 import { Pricing } from '../../models/pricing.model.js';
-import { computeStandardFare, MAX_TRIP_KM } from '../../utils/fareCalc.js';
+import { computeStandardFare, fareMultipliers, nepalHour, MAX_TRIP_KM } from '../../utils/fareCalc.js';
 import { Driver } from '../../models/driver.model.js';
 import { levelFor } from '../../utils/levels.js';
-import { customerCancelStanding, customerLevel, driverCancelStanding, currentDemand, surgeForPickup } from '../../utils/standingService.js';
+import { customerCancelStanding, customerLevel, driverCancelStanding, currentDemand, demandAtPickup } from '../../utils/standingService.js';
 import { apiError } from '../../utils/apiError.js';
 import { apiResponse } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -30,10 +30,16 @@ const getFareQuote = asyncHandler(async (req, res) => {
     }
 
     const pricing = await Pricing.findOne({ key: 'global' });
-    const surge = lat1 && lng1 ? await surgeForPickup({ lat: parseFloat(lat1), lng: parseFloat(lng1) }) : 1;
-    const standardFare = pricing ? computeStandardFare(pricing, { vehicleType, distanceKm: km, cityName: city || null, surge }) : null;
+    const zone = lat1 && lng1 ? await demandAtPickup({ lat: parseFloat(lat1), lng: parseFloat(lng1) }) : { multiplier: 1, tier: 'normal' };
+    const surge = zone.multiplier;
+    // Nepal time, same moment for the fare and its breakdown.
+    const now = new Date();
+    const hour = nepalHour(now);
+    const opts = { vehicleType, distanceKm: km, cityName: city || null, surge, hour, now };
+    const standardFare = pricing ? computeStandardFare(pricing, opts) : null;
+    const multipliers = pricing ? { ...fareMultipliers(pricing, opts), demandTier: zone.tier } : null;
 
-    return res.status(200).json(new apiResponse(200, { vehicleType, distanceKm: km, standardFare, surge }, 'Fare quote'));
+    return res.status(200).json(new apiResponse(200, { vehicleType, distanceKm: km, standardFare, surge, multipliers }, 'Fare quote'));
 });
 
 // GET /users/standing - level + cancellation status, as a customer and (if

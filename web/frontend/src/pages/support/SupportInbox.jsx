@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { NavLink, Outlet, useParams, useSearchParams } from 'react-router-dom'
 import {
   Inbox, Mail, Clock, CheckCircle2, Archive, UserCheck, UserX,
-  Search, Mic, Paperclip, Phone, Video, MessageSquare, Settings,
+  Search, Mic, Paperclip, Phone, Video, MessageSquare, Settings, AlertTriangle,
 } from '@/components/ui/icons'
 import { cn } from '../../utils/cn'
 import { PageHeader } from '../../components/shared/PageHeader'
@@ -78,8 +78,18 @@ function FolderRail() {
   })
   const unansweredCount = (unansweredRes?.data?.tickets || []).filter(isUnanswered).length
 
+  // Open monthly-driver emergencies.
+  const { data: emergencyRes } = useQuery({
+    queryKey: ['support-emergency-count'],
+    queryFn: () => supportApi.list({ limit: 50, priority: 'emergency' }),
+    refetchInterval: 10000,
+  })
+  const emergencyCount = (emergencyRes?.data?.tickets || [])
+    .filter((t) => t.status !== 'resolved' && t.status !== 'closed').length
+
   const folders = [
     { to: '/support', label: 'All', icon: Inbox, count: counts.all, isActive: !status && !view },
+    { to: '/support?view=emergency', label: 'Emergency', icon: AlertTriangle, count: emergencyCount, isActive: view === 'emergency', urgent: emergencyCount > 0 },
     { to: '/support?status=open', label: 'New', icon: Mail, count: counts.open, isActive: status === 'open' },
     { to: '/support?status=in_progress', label: 'In progress', icon: Clock, count: counts.in_progress, isActive: status === 'in_progress' },
     { to: '/support?view=unanswered', label: 'Unanswered', icon: Mail, count: unansweredCount, isActive: view === 'unanswered' },
@@ -92,7 +102,7 @@ function FolderRail() {
     { to: '/support?view=unassigned', label: 'Queue (unassigned)', icon: UserX, isActive: view === 'unassigned' },
   ] : []
 
-  const Item = ({ to, label, icon: Icon, count, isActive }) => (
+  const Item = ({ to, label, icon: Icon, count, isActive, urgent }) => (
     <NavLink
       to={to}
       className={cn(
@@ -100,10 +110,10 @@ function FolderRail() {
         isActive ? 'bg-gray-200/70 text-gray-900 font-medium' : 'text-gray-600 hover:bg-gray-100'
       )}
     >
-      <Icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-gray-700' : 'text-gray-400')} />
-      <span className="flex-1 truncate">{label}</span>
+      <Icon className={cn('h-4 w-4 shrink-0', urgent ? 'text-red-600' : isActive ? 'text-gray-700' : 'text-gray-400')} />
+      <span className={cn('flex-1 truncate', urgent && 'text-red-600 font-medium')}>{label}</span>
       {count > 0 && (
-        <span className={cn('text-xs tabular-nums', isActive ? 'text-gray-700' : 'text-gray-400')}>
+        <span className={cn('text-xs tabular-nums', urgent ? 'text-red-600 font-semibold' : isActive ? 'text-gray-700' : 'text-gray-400')}>
           {count}
         </span>
       )}
@@ -142,9 +152,10 @@ function ConversationList() {
   // queue. The backend also enforces role-based visibility (moderators only ever
   // get their own + the queue), so this can't be bypassed from the client.
   const assigned = view === 'mine' ? 'me' : view === 'unassigned' ? 'unassigned' : undefined
+  const priority = view === 'emergency' ? 'emergency' : undefined
   const { data, isLoading } = useQuery({
-    queryKey: ['support-list', status, assigned],
-    queryFn: () => supportApi.list({ limit: 50, status: status || undefined, assigned }),
+    queryKey: ['support-list', status, assigned, priority],
+    queryFn: () => supportApi.list({ limit: 50, status: status || undefined, assigned, priority }),
     keepPreviousData: true,
     refetchInterval: 10000,
   })
@@ -169,7 +180,8 @@ function ConversationList() {
       t.guest?.email?.toLowerCase().includes(q))
   }
 
-  const heading = view === 'mine' ? 'Assigned to me'
+  const heading = view === 'emergency' ? 'Monthly emergencies'
+    : view === 'mine' ? 'Assigned to me'
     : view === 'unassigned' ? 'Unassigned'
     : view === 'unanswered' ? 'Unanswered'
     : status ? { open: 'New', in_progress: 'In progress', resolved: 'Resolved', closed: 'Closed' }[status]
@@ -233,7 +245,12 @@ function ConversationList() {
                 <Avatar src={person?.avatarUrl} name={displayName} size="xs" />
                 <div className="flex-1 min-w-0 leading-tight">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-[13px] font-semibold text-gray-900 truncate">{displayName}</p>
+                    <p className="text-[13px] font-semibold text-gray-900 truncate">
+                      {t.priority === 'emergency' && (
+                        <span className="mr-1.5 align-middle text-[9px] font-bold uppercase tracking-wide px-1.5 py-px rounded bg-red-600 text-white">Emergency</span>
+                      )}
+                      {displayName}
+                    </p>
                     <span className="text-[10px] text-gray-400 shrink-0">{formatRelative(t.updatedAt || t.createdAt)}</span>
                   </div>
                   <p className="text-[11px] text-gray-500 truncate mt-0.5">{preview}</p>
@@ -333,6 +350,22 @@ function SupportSettings({ open, onClose }) {
             }}
             placeholder="e.g. Our team is available Sun–Fri, 9 AM–6 PM."
             className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-800 focus:border-orange-500 focus:outline-none resize-none"
+          />
+        </section>
+
+        <section className="border-t border-gray-100 pt-4">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Monthly emergency phone</p>
+          <p className="text-[11px] text-gray-400 mb-2">Monthly plan drivers call this when they can't drive at short notice. Leave empty to hide the call button.</p>
+          <input
+            type="tel"
+            defaultValue={settings.monthlyEmergencyPhone ?? ''}
+            key={settings.monthlyEmergencyPhone}
+            onBlur={(e) => {
+              const v = e.target.value.trim()
+              if (v !== (settings.monthlyEmergencyPhone || '').trim()) updateMutation.mutate({ monthlyEmergencyPhone: v })
+            }}
+            placeholder="e.g. 98XXXXXXXX"
+            className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-800 focus:border-orange-500 focus:outline-none"
           />
         </section>
       </div>
