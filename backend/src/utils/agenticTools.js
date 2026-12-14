@@ -518,7 +518,7 @@ export const TOOLS = [
         type: 'function',
         function: {
             name: 'list_subscriptions',
-            description: 'List parent/school subscription plans across the platform with an exact `count` — use for "how many subscriptions", "all paused subscriptions", "subscriptions with no driver assigned". Each row shows the parent, child, school, route, monthly price and assigned driver.',
+            description: 'List monthly Tempu plans (school, work, hospital or other daily routes; older ones are parent/school plans) across the platform with an exact `count` — use for "how many subscriptions", "all paused subscriptions", "subscriptions with no driver assigned". Each row shows the subscriber, rider, purpose, route, days, monthly price and assigned driver.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1177,6 +1177,7 @@ export const HANDLERS = {
             subscriptions: subs.map((s) => ({
                 id: s._id, parent: s.userId?.name, parentPhone: s.userId?.phone,
                 child: s.childName, school: s.schoolName, status: s.status,
+                plan: s.plan, purpose: s.purpose, rider: s.riderName || s.childName, days: s.days,
                 pickup: s.pickup?.address, dropoff: s.dropoff?.address,
                 pickupTime: s.pickupTime, dropoffTime: s.dropoffTime,
                 vehicleType: s.vehicleType, monthlyPrice: s.monthlyPrice,
@@ -1200,6 +1201,8 @@ export const HANDLERS = {
                 id: s._id, status: s.status, plan: s.plan,
                 parent: s.userId?.name, parentPhone: s.userId?.phone, parentEmail: s.userId?.email,
                 child: s.childName, childAge: s.childAge, school: s.schoolName,
+                purpose: s.purpose, rider: s.riderName || s.childName, riderPhone: s.riderPhone, days: s.days,
+                dayCovers: (s.dayCovers || []).map((c) => ({ date: c.date, reason: c.reason, covered: !!c.coverDriver })),
                 pickup: s.pickup?.address, pickupCoordinates: s.pickup?.location?.coordinates,
                 dropoff: s.dropoff?.address, dropoffCoordinates: s.dropoff?.location?.coordinates,
                 pickupTime: s.pickupTime, dropoffTime: s.dropoffTime,
