@@ -13,6 +13,27 @@ export const DEFAULT_MIN_PER_KM = 15;
 // pickup (e.g. a browser location guess), not a real ride.
 export const MAX_TRIP_KM = 100;
 
+// Fair price (default): Rs per km x road km A -> B, times the night / rain /
+// busy-area multipliers. The passenger's offer can't go below it.
+// fareMode 'cost' keeps the older cost-based formula below.
+export const DEFAULT_FAIR_PER_KM = 10;
+export const FAIR_VEHICLES = ['tuktuk', 'tuktuk_delivery', 'scooter', 'bike', 'comfort'];
+
+export function fairPerKmOf(config, vehicleType) {
+  const own = Number(config?.vehicles?.[vehicleType]?.fairPerKm);
+  if (Number.isFinite(own) && own > 0) return own;
+  const v = Number(config?.fairPerKm);
+  return Number.isFinite(v) && v > 0 ? v : DEFAULT_FAIR_PER_KM;
+}
+
+export function computeFairFare(config, { vehicleType, distanceKm, cityName = null, hour, surge = 1, now = new Date() }) {
+  if (!FAIR_VEHICLES.includes(vehicleType)) return null;
+  const dist = Math.max(Number(distanceKm) || 0, MIN_BILLABLE_KM);
+  const h = hour == null ? nepalHour(now) : hour;
+  const perKm = fairPerKmOf(config, vehicleType) * fareMultipliers(config, { hour: h, surge, now, cityName }).combined;
+  return Math.round(perKm * dist);
+}
+
 export function minPerKmOf(config) {
   const v = Number(config?.minPerKm);
   return Number.isFinite(v) && v >= 0 ? v : DEFAULT_MIN_PER_KM;
@@ -105,6 +126,7 @@ export function fareMultipliers(config, { hour, surge = 1, now = new Date(), cit
 // Returns the standard fare (Rs, rounded) or null if the vehicle isn't priced.
 // hour is the Nepal hour (0-23); left out, it is worked out from `now`.
 export function computeStandardFare(config, { vehicleType, distanceKm, cityName = null, hour, surge = 1, now = new Date() }) {
+  if ((config?.fareMode || 'fair') !== 'cost') return computeFairFare(config, { vehicleType, distanceKm, cityName, hour, surge, now });
   const v = config?.vehicles?.[vehicleType];
   if (!v) return null;
 

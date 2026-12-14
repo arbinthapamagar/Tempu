@@ -18,6 +18,7 @@ import { getMapSettings } from '../models/mapSettings.model.js';
 import { testAutocomplete } from './geo.controller.js';
 import { AdminNotification } from '../models/adminNotification.model.js';
 import { Notification } from '../models/notification.model.js';
+import { SECTION_KEYS, sectionOf, sectionForDoc, sectionsFor, summary as verificationSummary } from '../utils/driverVerification.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -891,7 +892,72 @@ const getDriverById = asyncHandler(async (req, res) => {
     if (!driver) throw new apiError(404, 'Driver not found');
 
     const documents = await Document.find({ driverId: driver._id });
-    return res.status(200).json(new apiResponse(200, { driver, documents }, 'Driver fetched'));
+    const sections = sectionsFor(driver, documents);
+    return res.status(200).json(new apiResponse(200, { driver, documents, sections, verification: verificationSummary(sections) }, 'Driver fetched'));
+});
+
+// A new driver is approved only once every sign-up section is approved
+// (re-activating a suspended driver doesn't need it). force skips the check.
+async function approvalBlock(driverId, force) {
+    if (force) return null;
+    const driver = await Driver.findById(driverId);
+    if (!driver || driver.status === 'suspended' || driver.status === 'approved') return null;
+    const sections = sectionsFor(driver, await Document.find({ driverId }).lean());
+    const open = sections.filter((x) => x.status !== 'approved');
+    return open.length ? `Approve every section first. Still open: ${open.map((x) => x.label).join(', ')}` : null;
+}
+
+// Admin: approve or reject one sign-up section. Reject needs a reason;
+// docTypes picks which files in the section are wrong (default: none).
+const reviewDriverSection = asyncHandler(async (req, res) => {
+    if (!req.admin.permissions.verifyDocuments && !req.admin.permissions.manageDrivers) throw new apiError(403, 'Insufficient permissions');
+    const key = req.params.section;
+    const section = sectionOf(key);
+    if (!section) throw new apiError(400, `Section must be one of: ${SECTION_KEYS.join(', ')}`);
+    const { action, reason, docTypes } = req.body || {};
+    if (!['approve', 'reject'].includes(action)) throw new apiError(400, 'action must be approve or reject');
+    const why = String(reason || '').trim();
+    if (action === 'reject' && !why) throw new apiError(400, 'Write the reason so the driver knows what to fix');
+    const driver = await Driver.findById(req.params.id);
+    if (!driver) throw new apiError(404, 'Driver not found');
+
+    const docs = await Document.find({ driverId: driver._id, type: { $in: section.docs.map((d) => d.type) } });
+    if (action === 'approve') {
+        const missing = section.docs.filter((d) => d.required && !docs.some((x) => x.type === d.type));
+        if (missing.length) throw new apiError(400, `Not sent yet: ${missing.map((d) => d.label).join(', ')}`);
+    }
+    const stamp = { verifiedBy: req.admin._id, verifiedAt: new Date() };
+    if (action === 'approve') {
+        await Document.updateMany({ _id: { $in: docs.map((d) => d._id) } }, { status: 'approved', rejectionReason: null, ...stamp });
+    } else {
+        const wrong = (Array.isArray(docTypes) ? docTypes : []).filter((t) => section.docs.some((d) => d.type === t));
+        if (wrong.length) {
+            await Document.updateMany({ driverId: driver._id, type: { $in: wrong } }, { status: 'rejected', rejectionReason: why, ...stamp });
+        }
+    }
+    driver.verification = {
+        ...(driver.verification || {}),
+        [key]: {
+            ...(driver.verification?.[key] || {}),
+            status: action === 'approve' ? 'approved' : 'rejected',
+            reason: action === 'approve' ? null : why,
+            at: new Date(),
+            by: req.admin._id,
+        },
+    };
+    driver.markModified('verification');
+    await driver.save();
+
+    await Notification.create({
+        userId: driver.userId,
+        title: action === 'approve' ? `${section.label} approved` : `Please fix: ${section.label}`,
+        body: action === 'approve' ? `Your ${section.label.toLowerCase()} is approved.` : why,
+        type: action === 'approve' ? 'document_verified' : 'document_rejected',
+        refId: driver._id,
+    });
+
+    const sections = sectionsFor(driver, await Document.find({ driverId: driver._id }).lean());
+    return res.status(200).json(new apiResponse(200, { sections, verification: verificationSummary(sections) }, action === 'approve' ? 'Section approved' : 'Section rejected'));
 });
 
 const updateDriverStatus = asyncHandler(async (req, res) => {
@@ -899,6 +965,10 @@ const updateDriverStatus = asyncHandler(async (req, res) => {
     const { status } = req.body;
     const validStatuses = ['approved', 'rejected', 'suspended'];
     if (!validStatuses.includes(status)) throw new apiError(400, `Status must be one of: ${validStatuses.join(', ')}`);
+    if (status === 'approved') {
+        const block = await approvalBlock(req.params.id, req.body?.force === true);
+        if (block) throw new apiError(400, block);
+    }
 
     const driver = await Driver.findByIdAndUpdate(
         req.params.id,
@@ -974,6 +1044,8 @@ const deleteDriver = asyncHandler(async (req, res) => {
 
 const verifyDriver = asyncHandler(async (req, res) => {
     if (!req.admin.permissions.manageDrivers) throw new apiError(403, 'Insufficient permissions');
+    const block = await approvalBlock(req.params.id, req.body?.force === true);
+    if (block) throw new apiError(400, block);
 
     const driver = await Driver.findByIdAndUpdate(
         req.params.id,
@@ -1268,7 +1340,7 @@ const updatePricing = asyncHandler(async (req, res) => {
     if (!pricing) pricing = new Pricing(defaultPricing());
 
     const body = req.body || {};
-    const scalarFields = ['electricityCost', 'vatPercent', 'commissionPercent', 'profitMarginPercent', 'minPerKm'];
+    const scalarFields = ['electricityCost', 'vatPercent', 'commissionPercent', 'profitMarginPercent', 'minPerKm', 'fairPerKm'];
     for (const f of scalarFields) {
         if (body[f] != null) {
             const v = parseFloat(body[f]);
@@ -1277,6 +1349,10 @@ const updatePricing = asyncHandler(async (req, res) => {
         }
     }
 
+    if (body.fareMode != null) {
+        if (!['fair', 'cost'].includes(body.fareMode)) throw new apiError(400, 'fareMode must be fair or cost');
+        pricing.fareMode = body.fareMode;
+    }
     validateSurgeSettings(body);
     for (const f of ['night', 'demand']) {
         if (body[f] && typeof body[f] === 'object') {
@@ -1567,6 +1643,33 @@ const verifyAllDriverDocuments = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, { approved: result.modifiedCount }, 'Documents approved'));
 });
 
+// Keep the section in step with single-document reviews: a rejected file
+// rejects its section; approving the last file of a files-only section
+// approves the section.
+async function markSectionFromDoc(document, status, reason) {
+    const key = sectionForDoc(document.type);
+    const driverId = document.driverId?._id || document.driverId;
+    if (!key || !driverId) return;
+    const driver = await Driver.findById(driverId);
+    if (!driver) return;
+    if (status === 'approved') {
+        const section = sectionOf(key);
+        if (section.fields.length) return;
+        const docs = await Document.find({ driverId, type: { $in: section.docs.map((d) => d.type) } }).lean();
+        const ok = section.docs.every((d) => {
+            const x = docs.find((y) => y.type === d.type);
+            return x ? x.status === 'approved' : !d.required;
+        });
+        if (!ok) return;
+    }
+    driver.verification = {
+        ...(driver.verification || {}),
+        [key]: { ...(driver.verification?.[key] || {}), status, reason: status === 'rejected' ? reason || 'A file needs to be sent again' : null, at: new Date() },
+    };
+    driver.markModified('verification');
+    await driver.save();
+}
+
 const verifyDocument = asyncHandler(async (req, res) => {
     if (!req.admin.permissions.verifyDocuments) throw new apiError(403, 'Insufficient permissions');
 
@@ -1577,6 +1680,7 @@ const verifyDocument = asyncHandler(async (req, res) => {
     ).populate({ path: 'driverId', populate: { path: 'userId', select: 'name _id' } });
 
     if (!document) throw new apiError(404, 'Document not found');
+    await markSectionFromDoc(document, 'approved');
 
     await Notification.create({
         userId: document.driverId.userId._id,
@@ -1601,6 +1705,7 @@ const rejectDocument = asyncHandler(async (req, res) => {
     ).populate({ path: 'driverId', populate: { path: 'userId', select: 'name _id' } });
 
     if (!document) throw new apiError(404, 'Document not found');
+    await markSectionFromDoc(document, 'rejected', rejectReason);
 
     await Notification.create({
         userId: document.driverId.userId._id,
@@ -2572,7 +2677,7 @@ export {
     getAnalyticsOverview, getAnalyticsTrips, getAnalyticsUsers, getAnalyticsTopDrivers, getAnalyticsVehicleDistribution,
     getUsers, getUserById, updateUserStatus, updateUser, getUserTrips, getUserTransactions,
     getSuppliers, getSupplierById, verifySupplier, updateSupplierPlan, toggleSupplierStatus,
-    getDrivers, getDriverById, updateDriverStatus, updateDriver, deleteDriver, verifyDriver, getDriverDocuments, getDriverTrips, getDriverEarnings,
+    getDrivers, getDriverById, updateDriverStatus, reviewDriverSection, updateDriver, deleteDriver, verifyDriver, getDriverDocuments, getDriverTrips, getDriverEarnings,
     grantDriverMoney, getWithdrawals, processWithdrawal,
     getPricing, updatePricing,
     getEmergencies, getEmergencyById, updateEmergency, updateEmergencyPriority, assignEmergency, addEmergencyNote,

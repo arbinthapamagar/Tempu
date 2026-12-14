@@ -5,7 +5,7 @@ import { Notification } from '../models/notification.model.js';
 import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { compatibleTypes, isDispatchExpired, isWithinCurrentRing, metresBetween } from '../config/dispatch.js';
+import { compatibleTypes, isDispatchExpired, isWithinCurrentRing, metresBetween, POOL_KM } from '../config/dispatch.js';
 import { driverCancelStanding } from '../utils/standingService.js';
 import { blockMessage } from '../utils/cancelPolicy.js';
 import { computeRideFee, topupBlockReason } from '../utils/rideFee.js';
@@ -52,9 +52,14 @@ const createBid = asyncHandler(async (req, res) => {
     if (isDispatchExpired(trip.vehicleType, trip.createdAt)) {
         throw new apiError(400, 'This request has expired — no driver was found in time');
     }
+    // Inside the ring (sent to them), or picked from the ride pool within
+    // POOL_KM of the pickup.
     const driverCoords = driver.currentLocation?.coordinates;
-    if (!isWithinCurrentRing(trip.vehicleType, trip.createdAt, driverCoords, trip.pickup.location.coordinates)) {
-        throw new apiError(400, 'This request has not reached your area yet — please wait');
+    const located = Array.isArray(driverCoords) && (driverCoords[0] || driverCoords[1]);
+    const inRing = isWithinCurrentRing(trip.vehicleType, trip.createdAt, driverCoords, trip.pickup.location.coordinates);
+    const inPool = located && metresBetween(driverCoords, trip.pickup.location.coordinates) <= POOL_KM * 1000;
+    if (!inRing && !inPool) {
+        throw new apiError(400, `This request is more than ${POOL_KM} km from you`);
     }
 
     const existingBid = await Bid.findOne({ tripId, driverId: driver._id, status: 'pending' });

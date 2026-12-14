@@ -84,6 +84,9 @@ const pricingSchema = new mongoose.Schema(
     profitMarginPercent: { type: Number, default: 20 },   // 0-50
     // Floor for the final per-km rate (Rs). The cost-based rate alone came
     // out at Rs 4-7/km, below what a ride is worth to the driver.
+    // Fair price: Rs per km A -> B (by road). fareMode 'cost' = older formula.
+    fareMode: { type: String, enum: ['fair', 'cost'], default: 'fair' },
+    fairPerKm: { type: Number, default: 10 },
     minPerKm: { type: Number, default: 15 },
 
     // Weather / event premium
@@ -188,6 +191,8 @@ export function defaultPricing() {
     vatPercent: 13,
     commissionPercent: 10,
     profitMarginPercent: 20,
+    fareMode: 'fair',
+    fairPerKm: 10,
     minPerKm: 15,
     premium: { multiplier: 1, label: 'Normal', applyToAllCities: true },
     timeSlots: [

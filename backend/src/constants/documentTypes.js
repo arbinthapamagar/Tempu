@@ -4,6 +4,7 @@
 // web/frontend/src/utils/documents.js DOC_TYPE_LABELS).
 export const DOCUMENT_TYPES = [
     'driving_license',
+    'driving_license_back',
     'bluebook', // vehicle registration book ("blue book")
     'police_clearance',
     'citizenship',

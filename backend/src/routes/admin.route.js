@@ -13,7 +13,7 @@ import {
     getAnalyticsOverview, getAnalyticsTrips, getAnalyticsUsers, getAnalyticsTopDrivers, getAnalyticsVehicleDistribution,
     getUsers, getUserById, updateUserStatus, updateUser, getUserTrips, getUserTransactions,
     getSuppliers, getSupplierById, verifySupplier, updateSupplierPlan, toggleSupplierStatus,
-    getDrivers, getDriverById, updateDriverStatus, updateDriver, deleteDriver, verifyDriver, getDriverDocuments, getDriverTrips, getDriverEarnings,
+    getDrivers, getDriverById, updateDriverStatus, reviewDriverSection, updateDriver, deleteDriver, verifyDriver, getDriverDocuments, getDriverTrips, getDriverEarnings,
     grantDriverMoney, getWithdrawals, processWithdrawal,
     getPricing, updatePricing,
     getEmergencies, getEmergencyById, updateEmergency, updateEmergencyPriority, assignEmergency, addEmergencyNote,
@@ -89,6 +89,7 @@ adminRouter.get('/drivers/:id', getDriverById);
 adminRouter.put('/drivers/:id/status', updateDriverStatus);
 adminRouter.patch('/drivers/:id/status', updateDriverStatus);
 adminRouter.patch('/drivers/:id/verify', verifyDriver);
+adminRouter.post('/drivers/:id/sections/:section', reviewDriverSection);
 adminRouter.put('/drivers/:id', updateDriver);
 adminRouter.patch('/drivers/:id', updateDriver);
 adminRouter.delete('/drivers/:id', deleteDriver);

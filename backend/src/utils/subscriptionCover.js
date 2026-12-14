@@ -60,7 +60,7 @@ async function ridesOn(driverIds, date, exceptId) {
         _id: { $ne: exceptId },
         status: 'active',
         $or: [{ primaryDriver: { $in: driverIds } }, { dayCovers: { $elemMatch: { date, coverDriver: { $in: driverIds } } } }],
-    }).select('primaryDriver dayCovers days pickupTime dropoffTime').lean();
+    }).select('primaryDriver dayCovers days pickupTime dropoffTime pickup dropoff').lean();
     return plans.filter((p) => runsOn(p, date)).map((p) => {
         const c = (p.dayCovers || []).find((x) => x.date === date);
         // Who actually drives it that day.
@@ -81,7 +81,7 @@ async function findCover(plan, date, offDriverId) {
         const list = drivers.filter((d) => d && !off.has(String(d._id)) && !isSuspended(d));
         if (!list.length) return [];
         const busy = await ridesOn(list.map((d) => d._id), date, plan._id);
-        return list.filter((d) => !clashWith(plan, busy.filter((x) => x.driverIds.includes(String(d._id)))));
+        return list.filter((d) => !clashWith(plan, busy.filter((x) => x.driverIds.includes(String(d._id))), { capacity: d.vehicleCapacity || 4 }));
     };
 
     // 1. The plan's own backups.

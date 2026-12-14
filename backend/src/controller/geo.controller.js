@@ -2,6 +2,7 @@ import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { getMapSettings, isGoogleActive } from '../models/mapSettings.model.js';
+import { metresBetween } from '../config/dispatch.js';
 
 // Backend proxy for place search / geocoding. The mobile app calls these instead
 // of talking to Google or OSM directly, so the Google Maps key stays server-side
@@ -289,4 +290,80 @@ const directions = asyncHandler(async (req, res) => {
     }, 'Directions fetched'));
 });
 
-export { autocomplete, placeDetails, directions };
+// ---- Reverse geocoding: exact place name for a point --------------------
+// Pure: Nominatim reverse result -> { name, address }. Exported for tests.
+export function mapNominatimReverse(d) {
+    if (!d || d.error) return null;
+    const a = d.address || {};
+    const place = d.name || a.amenity || a.shop || a.building || a.office || a.school || a.college || a.hospital || a.tourism || a.leisure || '';
+    const road = a.road || a.pedestrian || a.footway || '';
+    const area = a.neighbourhood || a.suburb || a.quarter || a.village || a.city_district || '';
+    const city = a.city || a.town || a.municipality || '';
+    const name = place || road || area || city || (d.display_name || '').split(',')[0];
+    const rest = [place && road, area, city].filter((x) => x && x !== name);
+    return { name, address: [name, ...rest].filter(Boolean).slice(0, 3).join(', ') };
+}
+
+// Pure: Google geocode result -> { name, address }. A business or building
+// name is used only when it is right at the point (within nearM); otherwise
+// the street, then the area. Far-off POIs gave wrong pickups before.
+export function mapGoogleReverse(data, point = null, nearM = 40) {
+    const results = (data?.results || []).filter((r) => !(r.types || []).includes('plus_code'));
+    if (!results.length) return null;
+    const away = (r) => {
+        const l = r.geometry?.location;
+        return point && l ? metresBetween([point.lng, point.lat], [l.lng, l.lat]) : 0;
+    };
+    const has = (r, ...t) => t.some((x) => (r.types || []).includes(x));
+    const near = (r) => away(r) <= nearM;
+    const pick = results.find((r) => has(r, 'point_of_interest', 'establishment', 'premise') && near(r))
+        || results.find((r) => has(r, 'street_address', 'route'))
+        || results.find((r) => has(r, 'neighborhood', 'sublocality', 'sublocality_level_1', 'sublocality_level_2'))
+        || results[0];
+    const comp = (type) => pick.address_components?.find((c) => c.types.includes(type))?.long_name;
+    const parts = (pick.formatted_address || '').split(',').map((x) => x.trim().replace(/\s*\d{5}$/, '')).filter((x) => x && x !== 'Nepal');
+    const isPlace = has(pick, 'point_of_interest', 'establishment', 'premise');
+    const name = (isPlace && (comp('point_of_interest') || comp('establishment') || comp('premise'))) || parts[0] || comp('route') || comp('sublocality') || '';
+    return { name, address: [name, ...parts.filter((p) => p !== name)].slice(0, 3).join(', ') };
+}
+
+// Area-level name only (used when the GPS fix is rough).
+export function areaOnly(out) {
+    if (!out) return out;
+    const parts = out.address.split(',').map((x) => x.trim());
+    const area = parts.length > 1 ? parts.slice(1).join(', ') : out.address;
+    return { name: parts[1] || out.name, address: area };
+}
+
+// GET /users/geo/reverse?lat=&lng=
+const reverse = asyncHandler(async (req, res) => {
+    const lat = parseFloat(req.query.lat);
+    const lng = parseFloat(req.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new apiError(400, 'lat and lng are required');
+    // acc = GPS accuracy in metres. A rough fix gets an area name, not a shop.
+    const acc = Math.max(0, parseFloat(req.query.acc) || 0);
+    const rough = acc > 150;
+    const settings = await getMapSettings();
+    let out = null;
+    let provider = 'osm';
+    if (isGoogleActive(settings)) {
+        try {
+            const data = await fetchJson(`https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=en&key=${encodeURIComponent(settings.googleMapsApiKey.trim())}`);
+            out = mapGoogleReverse(data, { lat, lng }, Math.max(40, Math.min(acc, 80)));
+            provider = 'google';
+        } catch { out = null; }
+    }
+    if (!out) {
+        const data = await fetchJson(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=${rough ? 16 : 18}&addressdetails=1&namedetails=0&accept-language=en`,
+            { 'User-Agent': 'Tempu/1.0' },
+        );
+        out = mapNominatimReverse(data);
+        provider = 'osm';
+    }
+    if (!out?.name) throw new apiError(404, 'No place name found here');
+    if (rough && provider === 'google') out = areaOnly(out);
+    return res.status(200).json(new apiResponse(200, { ...out, lat, lng, provider, rough }, 'Place'));
+});
+
+export { autocomplete, placeDetails, directions, osrmDirections, googleDirections, reverse };

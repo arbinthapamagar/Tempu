@@ -17,6 +17,10 @@ export const DISPATCH_TIERS = {
 
 const DEFAULT_TIERS = [200, 900, 1500];
 
+// Ride pool (driver Demand tab): drivers may also pick and bid on any open
+// request within this distance, before the ring reaches them.
+export const POOL_KM = 5;
+
 // How long each tier stays active before widening to the next.
 export const TIER_WINDOW_MS = 60 * 1000; // 1 minute
 

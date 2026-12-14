@@ -13,6 +13,7 @@ import { releaseStandby, standbySettings } from '../../utils/standby.js';
 import { SupportTicket } from '../../models/supportTicket.model.js';
 import { getSupportSettings } from '../../models/supportSettings.model.js';
 import { autoAssignTicket } from '../../utils/supportAssign.js';
+import { buildTrips, logOf } from '../../utils/sharedTrips.js';
 
 // Leave must be applied this many days ahead. Sooner (sudden sickness) goes
 // through emergency support, and an admin picks the cover.
@@ -130,6 +131,7 @@ const getSubscriptionRuns = asyncHandler(async (req, res) => {
     }).populate('userId', 'name phone');
 
     const runs = [];
+    const mineToday = [];
     for (const p of plans) {
         if (!runsOn(p, date)) continue;
         const cover = (p.dayCovers || []).find((c) => c.date === date);
@@ -138,6 +140,7 @@ const getSubscriptionRuns = asyncHandler(async (req, res) => {
         if (cover && String(cover.coverDriver) === String(driver._id)) role = 'cover';
         else if (mine && !cover && !off) role = 'main';
         if (!role) continue;
+        mineToday.push(p);
         runs.push({
             subscriptionId: p._id,
             role,
@@ -160,6 +163,13 @@ const getSubscriptionRuns = asyncHandler(async (req, res) => {
         });
     }
     runs.sort((a, b) => (minutesOf(a.goTime) ?? 9999) - (minutesOf(b.goTime) ?? 9999));
+    // Shared trips with the pickup order, from where the driver is now.
+    const qLat = parseFloat(req.query.lat);
+    const qLng = parseFloat(req.query.lng);
+    const loc = driver.currentLocation?.coordinates;
+    const start = Number.isFinite(qLat) && Number.isFinite(qLng) ? [qLng, qLat]
+        : (Array.isArray(loc) && (loc[0] || loc[1]) ? loc : null);
+    const trips = buildTrips(mineToday, date, start);
 
     const duty = await StandbyDuty.findOne({ date, driverId: driver._id }).lean();
     const cfg = await standbySettings();
@@ -169,6 +179,7 @@ const getSubscriptionRuns = asyncHandler(async (req, res) => {
         off: !!off,
         offReason: off?.unavailableReason || null,
         runs,
+        trips,
         standby: duty ? { areaName: duty.areaName, status: duty.status, fee: duty.fee || cfg.fee } : null,
         leave: { minDays: LEAVE_NOTICE_DAYS, earliestDate: earliestLeave() },
         emergencyPhone: support.monthlyEmergencyPhone || null,
@@ -227,6 +238,39 @@ const reportRiderNoShow = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, { date, leg }, 'Saved. The passenger has been told.'));
 });
 
+// Driver marks a rider picked up or dropped; the parent is told at once.
+const markRideStop = asyncHandler(async (req, res) => {
+    const driver = await myDriver(req);
+    const date = nepalDate();
+    const leg = req.body?.leg === 'return' ? 'return' : 'go';
+    const action = req.body?.action;
+    if (!['picked', 'dropped'].includes(action)) throw new apiError(400, 'action must be picked or dropped');
+    const plan = await Subscription.findById(req.body?.subscriptionId);
+    if (!plan || plan.status !== 'active' || !runsOn(plan, date) || !legsOf(plan).includes(leg)) throw new apiError(404, 'No such ride today');
+    const cover = (plan.dayCovers || []).find((c) => c.date === date);
+    const drives = cover ? cover.coverDriver : plan.primaryDriver;
+    if (String(drives) !== String(driver._id)) throw new apiError(403, 'This is not your ride today');
+    if (skippedLegs(plan, date).includes(leg)) throw new apiError(400, 'The rider skipped this ride');
+    let log = logOf(plan, date, leg);
+    if (!log) {
+        plan.rideLog.push({ date, leg, driver: driver._id });
+        log = plan.rideLog[plan.rideLog.length - 1];
+    }
+    if (action === 'dropped' && !log.pickedAt) log.pickedAt = new Date();
+    if (action === 'picked' && log.pickedAt) throw new apiError(400, 'Already picked up');
+    if (action === 'dropped' && log.droppedAt) throw new apiError(400, 'Already dropped');
+    log[action === 'picked' ? 'pickedAt' : 'droppedAt'] = new Date();
+    plan.markModified('rideLog');
+    await plan.save();
+    const who = plan.riderName || plan.childName || 'Your rider';
+    const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' });
+    const where = leg === 'go' ? (plan.schoolName || plan.dropoff.address) : plan.pickup.address;
+    await notifyParent(plan,
+        action === 'picked' ? `${who} is on the way` : `${who} has arrived`,
+        action === 'picked' ? `Picked up at ${time}. Track the ride live in My plan.` : `Dropped at ${where} at ${time}.`);
+    return res.status(200).json(new apiResponse(200, { date, leg, pickedAt: log.pickedAt, droppedAt: log.droppedAt }, action === 'picked' ? 'Picked up' : 'Dropped'));
+});
+
 // Emergency leave (sooner than 5 days, e.g. sick today): opens a priority
 // support ticket. Support calls the driver back and an admin picks covers.
 const sendEmergency = asyncHandler(async (req, res) => {
@@ -268,5 +312,5 @@ const sendEmergency = asyncHandler(async (req, res) => {
         'Support has your request. They will call you and arrange a cover driver.'));
 });
 
-export { reportRiderNoShow, sendEmergency };
+export { reportRiderNoShow, sendEmergency, markRideStop };
 export { getSubscriptionSettings, updateSubscriptionSettings, getSubscriptionRuns, reportDayOff, cancelDayOff };
