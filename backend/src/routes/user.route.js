@@ -19,7 +19,7 @@ import {
     requestWithdrawal, getMyWithdrawals, getEarningsBreakdown,
 } from '../controller/users/user.driver.controller.js';
 import {
-    getSubscriptionSettings, updateSubscriptionSettings, getSubscriptionRuns, reportDayOff, cancelDayOff, reportRiderNoShow,
+    getSubscriptionSettings, updateSubscriptionSettings, getSubscriptionRuns, reportDayOff, cancelDayOff, reportRiderNoShow, sendEmergency,
 } from '../controller/users/user.driverSubscription.controller.js';
 import { triggerEmergency, getMyEmergencies } from '../controller/users/user.emergency.controller.js';
 import { autocomplete as geoAutocomplete, placeDetails as geoPlaceDetails, directions as geoDirections } from '../controller/geo.controller.js';
@@ -127,5 +127,6 @@ userRouter.get('/driver/subscription-runs', verifyDriverProfile, getSubscription
 userRouter.post('/driver/subscription-day-off', verifyDriverProfile, reportDayOff);
 userRouter.delete('/driver/subscription-day-off', verifyDriverProfile, cancelDayOff);
 userRouter.post('/driver/subscription-no-show', verifyDriverProfile, reportRiderNoShow);
+userRouter.post('/driver/subscription-emergency', verifyDriverProfile, sendEmergency);
 
 export { userRouter };

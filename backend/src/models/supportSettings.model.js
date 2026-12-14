@@ -26,6 +26,9 @@ const supportSettingsSchema = new mongoose.Schema(
       default: 'Our support team is available Sun–Fri, 9 AM–6 PM. We usually reply within a few hours during these times.',
     },
 
+    // Phone line monthly-plan drivers call for emergency leave (sudden sickness).
+    monthlyEmergencyPhone: { type: String, default: null },
+
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
   },
   { timestamps: true }

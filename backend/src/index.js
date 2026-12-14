@@ -10,6 +10,8 @@ import { getRedis, closeRedis, isRedisConfigured } from './utils/redis.js';
 import { reconcileStaleTopups } from './controller/users/user.payment.controller.js';
 import { User } from './models/user.model.js';
 import { Transaction } from './models/transaction.model.js';
+import { runStandbyJobs } from './utils/standby.js';
+import { notifyDriver, retryUncovered } from './utils/subscriptionCover.js';
 
 const port = process.env.PORT || 8000;
 
@@ -80,6 +82,14 @@ dbConnect()
             const sweep = () => reconcileStaleTopups()
                 .catch((err) => console.warn('[payments] sweep failed:', err.message));
             setInterval(sweep, 10 * 60 * 1000).unref();
+            // Monthly plans: standby roster (tomorrow's from 8 pm), retry
+            // uncovered days, pay standby fees. Every 10 minutes, idempotent.
+            const standby = () => runStandbyJobs({
+                notify: (id, title, body) => notifyDriver(id, title, body),
+                onTomorrow: retryUncovered,
+            }).catch((err) => console.warn('[standby] job failed:', err.message));
+            setTimeout(standby, 30 * 1000).unref();
+            setInterval(standby, 10 * 60 * 1000).unref();
         });
     })
     .catch((error) => {

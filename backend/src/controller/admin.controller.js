@@ -1896,13 +1896,15 @@ const updateSubscriptionStatus = asyncHandler(async (req, res) => {
 const getSupportTickets = asyncHandler(async (req, res) => {
     if (!req.admin.permissions.handleSupport) throw new apiError(403, 'Insufficient permissions');
 
-    const { page = 1, limit = 20, status, category, assigned } = req.query;
+    const { page = 1, limit = 20, status, category, assigned, priority } = req.query;
     const limitNum = Math.min(parseInt(limit) || 20, 100);
     const skip = (parseInt(page) - 1) * limitNum;
 
     const filter = {};
     if (status) filter.status = status;
     if (category) filter.category = category;
+    if (priority === 'emergency') filter.isEmergency = true;
+    else if (priority === 'normal') filter.isEmergency = { $ne: true };
 
     // Role-based visibility, enforced on the server (never trusted to the client):
     //   - Moderators are HARD-scoped to their own assigned tickets. They never
@@ -1923,8 +1925,9 @@ const getSupportTickets = asyncHandler(async (req, res) => {
     const countMatch = isSupervisor ? {} : { assignedTo: req.admin._id };
 
     const [tickets, total, byStatus] = await Promise.all([
+        // Emergency tickets first (true sorts before false and missing).
         SupportTicket.find(filter)
-            .sort({ createdAt: -1 })
+            .sort({ isEmergency: -1, createdAt: -1 })
             .skip(skip)
             .limit(limitNum)
             .populate('userId', 'name phone email avatarUrl')
@@ -2142,6 +2145,12 @@ const updateSupportSettings = asyncHandler(async (req, res) => {
     }
     // Working hours shown to customers in the AI's opening greeting.
     if (typeof req.body.workingHours === 'string') s.workingHours = req.body.workingHours.trim();
+    // Emergency line for monthly-plan drivers (blank clears it).
+    if (typeof req.body.monthlyEmergencyPhone === 'string') {
+        const phone = req.body.monthlyEmergencyPhone.trim().slice(0, 20);
+        if (phone && !/^[+\d][\d\s-]{5,19}$/.test(phone)) throw new apiError(400, 'Enter a valid phone number');
+        s.monthlyEmergencyPhone = phone || null;
+    }
     s.updatedBy = req.admin._id;
     await s.save();
 

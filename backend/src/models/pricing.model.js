@@ -112,6 +112,16 @@ const pricingSchema = new mongoose.Schema(
       massiveMultiplier: { type: Number, default: 2 },
     },
 
+    // Monthly plans: daily standby drivers who cover absent drivers.
+    subscriptionStandby: {
+        enabled: { type: Boolean, default: true },
+        perDrivers: { type: Number, default: 8 },   // 1 standby per this many monthly drivers in an area
+        fee: { type: Number, default: 75 },         // Rs per standby day, to the driver's wallet
+        areaKm: { type: Number, default: 3 },       // size of an area square
+        strikeLimit: { type: Number, default: 3 },  // "driver didn't come" reports in a month
+        suspendDays: { type: Number, default: 30 }, // off monthly work after too many strikes
+    },
+
     // Cap on night x weather x demand together, so they can't stack wildly.
     maxCombinedMultiplier: { type: Number, default: 3 },
 
@@ -193,6 +203,7 @@ export function defaultPricing() {
     night: { enabled: true, startHour: 20, endHour: 6, multiplier: 1.3 },
     demand: { busyExtra: 2, busyMultiplier: 1.5, massiveExtra: 5, massiveMultiplier: 2 },
     maxCombinedMultiplier: 3,
+    subscriptionStandby: { enabled: true, perDrivers: 8, fee: 75, areaKm: 3, strikeLimit: 3, suspendDays: 30 },
     vehicles: {
       tuktuk: { efficiency: 12, maintenancePerKm: 2, baseFare: 30 },
       scooter: { efficiency: 35, maintenancePerKm: 1, baseFare: 20 },

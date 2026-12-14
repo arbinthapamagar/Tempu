@@ -85,6 +85,7 @@ export function scoreDriver(driver, plan, load = 0) {
     const w = driver.subscriptionWork || {};
     if (!w.enabled || driver.status !== 'approved') return null;
     if (driver.vehicleType !== PLAN_VEHICLE) return null;
+    if (isSuspended(driver)) return null;
     const fit = bestRoute(w.routes, plan.pickup.location.coordinates, plan.dropoff.location.coordinates);
     if (!fit || !fit.inside) return null;
     if (!slotCovers(w.slots, plan.pickupTime) || !slotCovers(w.slots, plan.dropoffTime)) return null;
@@ -219,4 +220,10 @@ export function checkSkip(plan, date, legs, now = nepalNow()) {
 // Adds (or removes, with -1) whole days to the plan's end date.
 export function shiftEnd(plan, days) {
     plan.endDate = new Date(new Date(plan.endDate).getTime() + days * 864e5);
+}
+
+// Off monthly work for now (too many "driver didn't come" reports)?
+export function isSuspended(driver, now = new Date()) {
+    const until = driver?.subscriptionWork?.suspendedUntil;
+    return !!until && new Date(until) > now;
 }

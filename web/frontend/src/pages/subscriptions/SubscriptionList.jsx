@@ -11,10 +11,11 @@ import { Modal } from '../../components/ui/Modal'
 import { Avatar } from '../../components/ui/Avatar'
 import { Button } from '../../components/ui/Button'
 import { subscriptionsApi } from '../../api/subscriptions.api'
-import { driversApi } from '../../api/drivers.api'
 import { formatDate, formatCurrency } from '../../utils/format'
 import { cn } from '../../utils/cn'
 import { AssignDriversModal } from './AssignDriversModal'
+import { CoverPicker } from './CoverPicker'
+import { StandbyRoster } from './StandbyRoster'
 import { PURPOSE_LABELS, REASON_LABELS, riderOf, daysText, driverName, idOf } from './subscriptionUi'
 import toast from 'react-hot-toast'
 
@@ -36,6 +37,7 @@ export default function SubscriptionList() {
   const [driverFilter, setDriverFilter] = useState('')
   const [selected, setSelected] = useState(null)
   const [assignFor, setAssignFor] = useState(null)
+  const [standbyOpen, setStandbyOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
     queryKey: ['subscriptions', page, statusTab, plan],
@@ -161,7 +163,11 @@ export default function SubscriptionList() {
 
   return (
     <div>
-      <PageHeader title="Subscriptions" description="Monthly plans, their Tempu drivers and day covers" />
+      <PageHeader
+        title="Subscriptions"
+        description="Monthly plans, their Tempu drivers and day covers"
+        actions={<Button size="sm" variant="outline" onClick={() => setStandbyOpen(true)}>Standby roster</Button>}
+      />
 
       <div className="bg-white border border-gray-200">
         <div className="px-5 pt-4">
@@ -197,6 +203,7 @@ export default function SubscriptionList() {
         {selected && <SubscriptionDetail row={selected} onAssign={(s) => setAssignFor(s)} />}
       </Modal>
 
+      {standbyOpen && <StandbyRoster open onClose={() => setStandbyOpen(false)} />}
       {assignFor && <AssignDriversModal key={assignFor._id} sub={assignFor} open onClose={() => setAssignFor(null)} />}
     </div>
   )
@@ -349,45 +356,10 @@ function DriverLine({ d }) {
   )
 }
 
-// One day off. No cover -> highlighted, with a picker: plan matches first, then any approved Tempu driver.
+// One day off. No cover -> highlighted, with a picker: standby drivers first, then plan matches, then any approved Tempu driver.
 function CoverRow({ sub, cover }) {
-  const qc = useQueryClient()
   const [picking, setPicking] = useState(false)
-  const [driverId, setDriverId] = useState('')
   const noCover = !cover.coverDriver
-
-  const { data, isLoading: matchesLoading } = useQuery({
-    queryKey: ['subscription-matches', sub._id],
-    queryFn: () => subscriptionsApi.getDriverMatches(sub._id),
-    enabled: picking,
-  })
-  // Matches leave out drivers who are full or off-route, which is often who
-  // is left when no backup is free, so also offer any approved Tempu driver.
-  const { data: allDrivers, isLoading: driversLoading } = useQuery({
-    queryKey: ['subscription-driver-search'],
-    queryFn: () => driversApi.list({ status: 'approved', vehicleType: 'tuktuk', limit: 100 }),
-    enabled: picking,
-  })
-  const isLoading = matchesLoading || driversLoading
-  const offId = idOf(cover.offDriver)
-  const matched = (data?.data?.matches || []).filter((m) => String(m.driverId) !== offId)
-  const matchedIds = new Set(matched.map((m) => String(m.driverId)))
-  const others = (allDrivers?.data || [])
-    .filter((d) => String(d._id) !== offId && !matchedIds.has(String(d._id)))
-    .map((d) => ({ driverId: d._id, name: d.userId?.name || 'Driver', vehiclePlate: d.vehiclePlate, other: true }))
-  const options = [...matched, ...others]
-
-  const save = useMutation({
-    mutationFn: () => subscriptionsApi.setDayCover(sub._id, cover.date, driverId),
-    onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['subscription', sub._id] })
-      qc.invalidateQueries({ queryKey: ['subscriptions'] })
-      toast.success(res?.message || 'Day covered')
-      setPicking(false)
-      setDriverId('')
-    },
-    onError: (err) => toast.error(err?.message || 'Failed to set cover'),
-  })
 
   return (
     <div className={cn('px-3 py-2.5', noCover && 'bg-red-50/60')}>
@@ -409,25 +381,13 @@ function CoverRow({ sub, cover }) {
         )}
       </div>
       {picking && (
-        <div className="flex items-center gap-2 mt-2">
-          <select
-            value={driverId}
-            onChange={(e) => setDriverId(e.target.value)}
-            disabled={isLoading}
-            className="flex-1 px-2 py-1.5 text-xs text-gray-700 border border-gray-300 rounded-md bg-white focus:outline-none focus:border-orange-500"
-          >
-            <option value="">{isLoading ? 'Loading drivers...' : options.length ? 'Choose a driver' : 'No approved Tempu drivers'}</option>
-            {options.map((m) => (
-              <option key={String(m.driverId)} value={String(m.driverId)}>
-                {m.other
-                  ? `${m.name} · ${m.vehiclePlate || 'no plate'} · not a route match`
-                  : `${m.name} · ${m.vehiclePlate || 'no plate'} · ${m.km} km off · ${m.load}/${m.maxRiders}${m.clash ? ' · busy then' : ''}`}
-              </option>
-            ))}
-          </select>
-          <Button size="xs" onClick={() => save.mutate()} disabled={!driverId} loading={save.isPending}>Save</Button>
-          <Button size="xs" variant="ghost" onClick={() => { setPicking(false); setDriverId('') }}>Cancel</Button>
-        </div>
+        <CoverPicker
+          planId={sub._id}
+          date={cover.date}
+          excludeDriverId={idOf(cover.offDriver)}
+          onDone={() => setPicking(false)}
+          onCancel={() => setPicking(false)}
+        />
       )}
     </div>
   )

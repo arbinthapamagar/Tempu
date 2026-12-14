@@ -7,7 +7,19 @@ import { apiError } from '../../utils/apiError.js';
 import { apiResponse } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { nepalDate, isDateString, minutesOf, runsOn, PLAN_VEHICLE, skippedLegs, legsOf, minutesUntil, nepalNow, addHistory } from '../../utils/subscriptionMatch.js';
-import { coverDay, uncoverDay, notifyParent } from '../../utils/subscriptionCover.js';
+import { coverDay, uncoverDay, notifyParent, notifyDriver, notifyAdmins } from '../../utils/subscriptionCover.js';
+import { StandbyDuty } from '../../models/standbyDuty.model.js';
+import { releaseStandby, standbySettings } from '../../utils/standby.js';
+import { SupportTicket } from '../../models/supportTicket.model.js';
+import { getSupportSettings } from '../../models/supportSettings.model.js';
+import { autoAssignTicket } from '../../utils/supportAssign.js';
+
+// Leave must be applied this many days ahead. Sooner (sudden sickness) goes
+// through emergency support, and an admin picks the cover.
+export const LEAVE_NOTICE_DAYS = 5;
+function earliestLeave() {
+    return nepalDate(new Date(Date.now() + LEAVE_NOTICE_DAYS * 864e5));
+}
 
 const OFF_REASONS = ['sick', 'personal', 'vehicle_issue', 'other'];
 
@@ -149,11 +161,17 @@ const getSubscriptionRuns = asyncHandler(async (req, res) => {
     }
     runs.sort((a, b) => (minutesOf(a.goTime) ?? 9999) - (minutesOf(b.goTime) ?? 9999));
 
+    const duty = await StandbyDuty.findOne({ date, driverId: driver._id }).lean();
+    const cfg = await standbySettings();
+    const support = await getSupportSettings();
     return res.status(200).json(new apiResponse(200, {
         date,
         off: !!off,
         offReason: off?.unavailableReason || null,
         runs,
+        standby: duty ? { areaName: duty.areaName, status: duty.status, fee: duty.fee || cfg.fee } : null,
+        leave: { minDays: LEAVE_NOTICE_DAYS, earliestDate: earliestLeave() },
+        emergencyPhone: support.monthlyEmergencyPhone || null,
     }, 'Subscription runs'));
 });
 
@@ -161,7 +179,9 @@ const getSubscriptionRuns = asyncHandler(async (req, res) => {
 const reportDayOff = asyncHandler(async (req, res) => {
     const driver = await myDriver(req);
     const date = isDateString(req.body?.date) ? req.body.date : nepalDate();
-    if (date < nepalDate()) throw new apiError(400, 'You can only report today or a later day');
+    if (date < earliestLeave()) {
+        throw new apiError(400, `Leave must be applied at least ${LEAVE_NOTICE_DAYS} days ahead (from ${earliestLeave()}). For sudden sickness or an emergency, contact monthly emergency support.`);
+    }
     const reason = OFF_REASONS.includes(req.body?.reason) ? req.body.reason : 'sick';
 
     await DriverAvailability.findOneAndUpdate(
@@ -169,6 +189,7 @@ const reportDayOff = asyncHandler(async (req, res) => {
         { $set: { isAvailable: false, unavailableReason: reason } },
         { upsert: true, new: true },
     );
+    await releaseStandby(driver._id, date, { notify: (id, t, b) => notifyDriver(id, t, b) });
     const result = await coverDay(driver, date, reason);
     return res.status(200).json(new apiResponse(200, { date, reason, ...result }, 'Day off saved'));
 });
@@ -206,5 +227,46 @@ const reportRiderNoShow = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, { date, leg }, 'Saved. The passenger has been told.'));
 });
 
-export { reportRiderNoShow };
+// Emergency leave (sooner than 5 days, e.g. sick today): opens a priority
+// support ticket. Support calls the driver back and an admin picks covers.
+const sendEmergency = asyncHandler(async (req, res) => {
+    const driver = await myDriver(req);
+    const date = isDateString(req.body?.date) ? req.body.date : nepalDate();
+    if (date < nepalDate()) throw new apiError(400, 'That day has passed');
+    const reason = OFF_REASONS.includes(req.body?.reason) ? req.body.reason : 'sick';
+    const note = String(req.body?.message || '').trim().slice(0, 500);
+    const user = await Driver.findById(driver._id).populate('userId', 'name phone');
+    const name = user?.userId?.name || 'Driver';
+    const plans = await Subscription.countDocuments({ status: 'active', primaryDriver: driver._id });
+
+    const open = await SupportTicket.findOne({ driverId: driver._id, isEmergency: true, 'subscriptionEmergency.date': date, status: { $in: ['open', 'in_progress'] } });
+    if (open) throw new apiError(400, 'You already sent an emergency request for that day. Support will call you.');
+    const reasonText = { sick: 'sick', personal: 'personal emergency', vehicle_issue: 'vehicle problem', other: 'emergency' }[reason];
+    const ticket = await SupportTicket.create({
+        userId: req.user._id,
+        driverId: driver._id,
+        subject: `EMERGENCY: monthly driver ${name} can't drive on ${date}`,
+        category: 'subscription_issue',
+        priority: 'emergency',
+        isEmergency: true,
+        subscriptionEmergency: { date, reason, driverId: driver._id, handled: false },
+        messages: [{
+            senderId: req.user._id,
+            senderType: 'user',
+            message: `I can't drive my monthly rides on ${date} (${reasonText}).${note ? ` ${note}` : ''} Phone: ${user?.userId?.phone || '-'}. Active monthly plans: ${plans}.`,
+        }],
+    });
+    autoAssignTicket(ticket._id).catch(() => {});
+    await notifyAdmins({
+        title: 'Emergency: monthly driver off',
+        body: `${name} can't drive on ${date} (${reasonText}). Call them and pick cover drivers.`,
+        refId: ticket._id,
+        link: `/support/${ticket._id}`,
+    });
+    const support = await getSupportSettings();
+    return res.status(201).json(new apiResponse(201, { ticketId: ticket._id, emergencyPhone: support.monthlyEmergencyPhone || null },
+        'Support has your request. They will call you and arrange a cover driver.'));
+});
+
+export { reportRiderNoShow, sendEmergency };
 export { getSubscriptionSettings, updateSubscriptionSettings, getSubscriptionRuns, reportDayOff, cancelDayOff };

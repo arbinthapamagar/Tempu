@@ -6,7 +6,12 @@ import { apiError } from '../utils/apiError.js';
 import { apiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { scoreDriver, isDateString, nepalDate, PLAN_VEHICLE, addHistory, clashWith, runsOn } from '../utils/subscriptionMatch.js';
-import { notifyDriver, notifyParent } from '../utils/subscriptionCover.js';
+import { notifyDriver, notifyParent, markDriverOff } from '../utils/subscriptionCover.js';
+import { DriverAvailability } from '../models/driverAvaibility.mdoel.js';
+import { StandbyDuty } from '../models/standbyDuty.model.js';
+import { Pricing } from '../models/pricing.model.js';
+import { SupportTicket } from '../models/supportTicket.model.js';
+import { standbyNear, rosterFor, buildRoster, releaseStandby, standbySettings } from '../utils/standby.js';
 
 function guard(req) {
     if (!req.admin?.permissions?.manageSubscriptions) throw new apiError(403, 'Insufficient permissions');
@@ -26,16 +31,38 @@ const getSubscriptionDriverMatches = asyncHandler(async (req, res) => {
         { $group: { _id: '$primaryDriver', n: { $sum: 1 } } },
     ]);
     const loadOf = Object.fromEntries(loads.map((l) => [String(l._id), l.n]));
+    // ?date=: suggestions for one day's cover.
+    const date = isDateString(req.query?.date) ? req.query.date : null;
     // Plans each driver already drives, to spot two rides at the same time.
     const busy = await Subscription.find({ status: { $in: ['active', 'paused'] }, primaryDriver: { $in: drivers.map((d) => d._id) }, _id: { $ne: plan._id } })
         .select('primaryDriver days pickupTime dropoffTime pickup.address dropoff.address').lean();
+    // Also drivers covering another plan that day.
+    if (date) {
+        const covering = await Subscription.find({ status: 'active', _id: { $ne: plan._id }, dayCovers: { $elemMatch: { date, coverDriver: { $in: drivers.map((d) => d._id) } } } })
+            .select('dayCovers days pickupTime dropoffTime pickup.address dropoff.address').lean();
+        covering.forEach((p) => busy.push({ ...p, primaryDriver: p.dayCovers.find((c) => c.date === date).coverDriver }));
+    }
     const busyOf = (id) => busy.filter((b) => String(b.primaryDriver) === String(id));
+
+    // For one day's cover (?date=): standby drivers on duty near the pickup
+    // come first even if their usual route differs; drivers off that day and
+    // plans that don't run that day are left out.
+    const standbyIds = new Set();
+    const offIds = new Set();
+    if (date) {
+        (await standbyNear(date, plan.pickup.location.coordinates)).forEach((n) => standbyIds.add(String(n.duty.driverId)));
+        (await DriverAvailability.find({ date: new Date(`${date}T00:00:00Z`), isAvailable: false }).distinct('driverId')).forEach((id) => offIds.add(String(id)));
+    }
+    const sameDay = (list) => (date ? list.filter((b) => runsOn(b, date)) : list);
 
     const matches = drivers
         .map((d) => {
-            const s = scoreDriver(d, plan, loadOf[String(d._id)] || 0);
+            if (offIds.has(String(d._id))) return null;
+            const standby = standbyIds.has(String(d._id));
+            const s = scoreDriver(d, plan, loadOf[String(d._id)] || 0)
+                || (standby ? { km: null, routeLabel: 'Standby in this area', load: loadOf[String(d._id)] || 0, maxRiders: d.subscriptionWork?.maxRiders || 4, score: 0 } : null);
             if (!s) return null;
-            const c = clashWith(plan, busyOf(d._id));
+            const c = clashWith(plan, sameDay(busyOf(d._id)));
             return {
                 driverId: d._id,
                 name: d.userId?.name,
@@ -49,11 +76,12 @@ const getSubscriptionDriverMatches = asyncHandler(async (req, res) => {
                 isMain: String(plan.primaryDriver) === String(d._id),
                 isBackup: (plan.backupDrivers || []).some((b) => String(b) === String(d._id)),
                 // Already drives another plan at about the same time.
+                standby,
                 clash: c ? `Already drives ${c.pickupTime}${c.dropoffTime ? `/${c.dropoffTime}` : ''}: ${c.pickup?.address} to ${c.dropoff?.address}` : null,
             };
         })
         .filter(Boolean)
-        .sort((a, b) => (!!a.clash - !!b.clash) || a.score - b.score)
+        .sort((a, b) => (!!b.standby - !!a.standby) || (!!a.clash - !!b.clash) || a.score - b.score)
         .slice(0, 15);
 
     return res.status(200).json(new apiResponse(200, {
@@ -142,13 +170,77 @@ const setSubscriptionDayCover = asyncHandler(async (req, res) => {
     addHistory(plan, { action: `${date}: ${coverName} covers (picked by admin)`, by: 'admin', byName: req.admin.name });
     plan.dayCovers = [
         ...plan.dayCovers.filter((c) => c.date !== date),
-        { date, offDriver, coverDriver: driver._id, reason: existing?.reason || 'other' },
+        { date, offDriver, coverDriver: driver._id, reason: existing?.reason || 'other', source: 'admin', shortNotice: !!existing?.shortNotice },
     ];
     await plan.save();
+    await StandbyDuty.updateOne({ date, driverId: driver._id, status: { $ne: 'released' } }, { $set: { status: 'covering' }, $addToSet: { coverFor: plan._id } });
     await notifyDriver(driver._id, 'You are covering a monthly ride', `${date}: ${plan.pickup.address} to ${plan.dropoff.address} at ${plan.pickupTime || 'the usual time'}.`, plan._id);
     await notifyParent(plan, 'Driver found', `Another Tempu driver will drive on ${date}.`);
     const msg = clash ? `Day covered. Note: ${coverName} also drives at ${clash.pickupTime} that day.` : 'Day covered';
     return res.status(200).json(new apiResponse(200, plan, msg));
 });
 
+// ---- Standby roster ----
+const notifyFn = (id, title, body) => notifyDriver(id, title, body);
+
+const getStandbyRoster = asyncHandler(async (req, res) => {
+    guard(req);
+    const date = isDateString(req.query.date) ? req.query.date : nepalDate();
+    return res.status(200).json(new apiResponse(200, await rosterFor(date), 'Standby roster'));
+});
+
+const buildStandbyRoster = asyncHandler(async (req, res) => {
+    guard(req);
+    const date = isDateString(req.body?.date) ? req.body.date : nepalDate();
+    if (date < nepalDate()) throw new apiError(400, 'That day has passed');
+    return res.status(200).json(new apiResponse(200, await buildRoster(date, { notify: notifyFn }), 'Roster made'));
+});
+
+const replaceStandby = asyncHandler(async (req, res) => {
+    guard(req);
+    const duty = await StandbyDuty.findById(req.params.dutyId);
+    if (!duty) throw new apiError(404, 'Standby not found');
+    if (duty.date < nepalDate()) throw new apiError(400, 'That day has passed');
+    await releaseStandby(duty.driverId, duty.date, { notify: notifyFn });
+    await notifyDriver(duty.driverId, 'Standby cancelled', `${duty.date}: you are no longer on standby. Thanks!`);
+    return res.status(200).json(new apiResponse(200, await rosterFor(duty.date), 'Driver replaced'));
+});
+
+const saveStandbySettings = asyncHandler(async (req, res) => {
+    guard(req);
+    const b = req.body || {};
+    const num = (v, min, max, name) => {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < min || n > max) throw new apiError(400, `${name} must be between ${min} and ${max}`);
+        return n;
+    };
+    const cur = await standbySettings();
+    const next = {
+        enabled: typeof b.enabled === 'boolean' ? b.enabled : cur.enabled,
+        perDrivers: b.perDrivers != null ? Math.round(num(b.perDrivers, 1, 50, 'Drivers per standby')) : cur.perDrivers,
+        fee: b.fee != null ? num(b.fee, 0, 2000, 'Standby fee') : cur.fee,
+        areaKm: b.areaKm != null ? num(b.areaKm, 1, 10, 'Area size') : cur.areaKm,
+        strikeLimit: b.strikeLimit != null ? Math.round(num(b.strikeLimit, 1, 20, 'Strike limit')) : cur.strikeLimit,
+        suspendDays: b.suspendDays != null ? Math.round(num(b.suspendDays, 1, 365, 'Suspension days')) : cur.suspendDays,
+    };
+    await Pricing.updateOne({ key: 'global' }, { $set: { subscriptionStandby: next } }, { upsert: true });
+    return res.status(200).json(new apiResponse(200, next, 'Standby settings saved'));
+});
+
+// Emergency leave from support: mark the driver off; the admin picks covers.
+const adminMarkDriverOff = asyncHandler(async (req, res) => {
+    guard(req);
+    const { driverId, ticketId } = req.body || {};
+    const date = isDateString(req.body?.date) ? req.body.date : nepalDate();
+    if (date < nepalDate()) throw new apiError(400, 'That day has passed');
+    const reason = ['sick', 'personal', 'vehicle_issue', 'other'].includes(req.body?.reason) ? req.body.reason : 'sick';
+    if (!(await Driver.exists({ _id: driverId }))) throw new apiError(404, 'Driver not found');
+    const out = await markDriverOff(driverId, date, reason, { adminName: req.admin.name });
+    if (ticketId) {
+        await SupportTicket.updateOne({ _id: ticketId }, { $set: { 'subscriptionEmergency.handled': true, status: 'in_progress' } });
+    }
+    return res.status(200).json(new apiResponse(200, out, out.plans.length ? 'Driver marked off. Pick a cover for each ride.' : 'Driver marked off. They have no monthly rides that day.'));
+});
+
+export { getStandbyRoster, buildStandbyRoster, replaceStandby, saveStandbySettings, adminMarkDriverOff };
 export { getSubscriptionDriverMatches, assignDriverToSubscription, setSubscriptionDayCover };

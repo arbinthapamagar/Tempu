@@ -5,6 +5,8 @@ import { Driver } from '../../models/driver.model.js';
 import { Document } from '../../models/doeument.model.js';
 import { Review } from '../../models/review.model.js';
 import { levelFor } from '../../utils/levels.js';
+import { standbySettings } from '../../utils/standby.js';
+import mongoose from 'mongoose';
 import { User } from '../../models/user.model.js';
 import { Pricing } from '../../models/pricing.model.js';
 import { apiError } from '../../utils/apiError.js';
@@ -170,7 +172,7 @@ const createSubscription = asyncHandler(async (req, res) => {
 
     await User.findByIdAndUpdate(req.user._id, { subscription: subscription._id, ...(purpose === 'school' ? { userType: 'parent' } : {}) });
 
-    notifyAdmins({
+    await notifyAdmins({
         title: 'New monthly plan needs a driver',
         body: `${from.address} to ${to.address}, ${pickupTime}${dropoffTime ? ` and back ${dropoffTime}` : ''}. Rs ${quote.monthlyPrice}/month.`,
         refId: subscription._id,
@@ -271,6 +273,24 @@ const unskipDay = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, { date }, 'Skip undone'));
 });
 
+// Too many "driver didn't come" reports this month: off monthly work for a while.
+async function strikeCheck(driverId, date) {
+    const cfg = await standbySettings();
+    const month = date.slice(0, 7);
+    const [row] = await Subscription.aggregate([
+        { $unwind: '$noShows' },
+        { $match: { 'noShows.who': 'driver', 'noShows.driver': new mongoose.Types.ObjectId(String(driverId)), 'noShows.date': { $regex: `^${month}` } } },
+        { $count: 'n' },
+    ]);
+    const strikes = row?.n || 0;
+    if (strikes < cfg.strikeLimit) return strikes;
+    const until = new Date(Date.now() + cfg.suspendDays * 864e5);
+    const d = await Driver.findByIdAndUpdate(driverId, { $set: { 'subscriptionWork.suspendedUntil': until } }, { new: true }).populate('userId', 'name');
+    await notifyDriver(driverId, 'Monthly work paused', `You missed ${strikes} monthly rides this month without notice, so you're off monthly work until ${until.toISOString().slice(0, 10)}. Normal rides are not affected.`);
+    await notifyAdmins({ title: 'Monthly driver suspended', body: `${d?.userId?.name || 'A driver'} missed ${strikes} monthly rides this month and is off monthly work for ${cfg.suspendDays} days. Their plans need new drivers.`, refId: driverId, link: '/subscriptions' });
+    return strikes;
+}
+
 // "Driver didn't come": 15 min after the ride time, today only. Admins are
 // told and the plan gets a free day.
 const reportDriverNoShow = asyncHandler(async (req, res) => {
@@ -295,6 +315,7 @@ const reportDriverNoShow = asyncHandler(async (req, res) => {
         body: `${plan.riderName || plan.childName || req.user.name}: ${name} didn't come for the ${LEG_WORD[leg]} ride (${plan.pickup.address} to ${plan.dropoff.address}).`,
         refId: plan._id,
     });
+    if (driverId) await strikeCheck(driverId, date);
     if (driverId) await notifyDriver(driverId, 'Missed monthly ride', `The rider says you didn't come for the ${LEG_WORD[leg]} ride today. The office has been told.`, plan._id);
     return res.status(200).json(new apiResponse(200, { date, leg }, 'Sorry about that. The office has been told and your plan gets a free day.'));
 });

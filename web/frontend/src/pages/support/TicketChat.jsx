@@ -6,6 +6,7 @@ import {
   Phone, Video, CornerUpLeft, MessageSquare, Info, X, Mail, Car, Sparkles, Star,
 } from '@/components/ui/icons'
 import CallPanel from './CallPanel'
+import { MonthlyEmergencyPanel } from './MonthlyEmergencyPanel'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { Button } from '../../components/ui/Button'
 import { StatusBadge } from '../../components/shared/StatusBadge'
@@ -274,6 +275,9 @@ export default function TicketChat() {
         <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
+              {ticket.priority === 'emergency' && (
+                <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-red-600 text-white shrink-0">Emergency</span>
+              )}
               <h2 className="text-sm font-semibold text-gray-900 truncate">{ticket.subject}</h2>
               <StatusBadge status={ticket.status} />
             </div>
@@ -340,6 +344,8 @@ export default function TicketChat() {
             </span>
           )}
         </div>
+
+        {ticket.subscriptionEmergency && <MonthlyEmergencyPanel key={ticket._id} ticket={ticket} />}
 
         {/* Timeline */}
         <div className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 bg-gray-50">

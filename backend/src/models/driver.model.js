@@ -106,6 +106,8 @@ const driverSchema = new mongoose.Schema(
             // Free times, "HH:MM" 24h, e.g. 06:30-09:00 and 16:00-19:00.
             slots: [{ _id: false, start: String, end: String }],
             maxRiders: { type: Number, default: 4, min: 1, max: 10 },
+            lastStandbyAt: { type: Date, default: null },  // for the fair standby rotation
+            suspendedUntil: { type: Date, default: null }, // off monthly work after too many no-shows
         },
         poolAssignments: [
             {

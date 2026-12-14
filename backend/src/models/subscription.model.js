@@ -107,6 +107,10 @@ const subscriptionSchema = new mongoose.Schema(
                 offDriver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', required: true },
                 coverDriver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', default: null },
                 reason: { type: String, default: 'sick' },
+                // Where the cover came from: the plan's backup, the day's
+                // standby, another free driver, or an admin.
+                source: { type: String, enum: ['backup', 'standby', 'other', 'admin', null], default: null },
+                shortNotice: { type: Boolean, default: false },
             },
         ],
         assignedAt: { type: Date, default: null },

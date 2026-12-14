@@ -19,7 +19,10 @@ export const LEVEL_VARIANTS = {
 export const REASON_LABELS = {
   sick: 'Sick',
   leave: 'Leave',
+  personal: 'Personal',
   vehicle: 'Vehicle issue',
+  vehicle_issue: 'Vehicle issue',
+  emergency: 'Emergency',
   other: 'Other',
 }
 
@@ -44,4 +47,12 @@ export function driverName(d) {
 export function idOf(d) {
   if (!d) return null
   return String(d._id || d.driverId || d)
+}
+
+// "YYYY-MM-DD" in Nepal time, offset by whole days.
+export function nepalDate(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000)
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d)
 }

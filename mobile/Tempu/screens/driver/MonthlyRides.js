@@ -6,7 +6,7 @@ import {
   StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { userApi } from '../../api/user.api';
-import { Button, Chip } from '../../components/ui';
+import { Button, Chip, Sheet } from '../../components/ui';
 import { colors, radius, shadow, spacing, type } from '../../theme';
 import { fonts } from '../../theme/type';
 import { openGoogleMaps } from '../../utils/openNavigation';
@@ -184,21 +184,191 @@ function callWho(run, bookerPhone) {
   }
 }
 
-function ReasonModal({ visible, dayWord, onClose, onPick }) {
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const LEAVE_DAYS = 5;
+
+// Add whole days to a "YYYY-MM-DD" string.
+function addDays(ymd, n) {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// "Mon 21 Dec", with Today / Tomorrow for the next two days.
+function dayLabel(ymd) {
+  if (ymd === nepalDate(0)) return 'Today';
+  if (ymd === nepalDate(1)) return 'Tomorrow';
+  const d = new Date(`${ymd}T00:00:00Z`);
+  return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+
+function DateChips({ dates, value, onPick }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateRow}>
+      {dates.map((d) => (
+        <Chip key={d} label={dayLabel(d)} active={value === d} onPress={() => onPick(d)} />
+      ))}
+    </ScrollView>
+  );
+}
+
+// Two ways off: planned leave (5+ days ahead) or an emergency request to support.
+function DayOffSheet({ visible, viewDate, leave, emergencyPhone, onClose, onPlanned }) {
+  const [mode, setMode] = useState(null); // null | 'plan' | 'emergency' | 'sent'
+  const [offDate, setOffDate] = useState(null);
+  const [reason, setReason] = useState(null);
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+
+  const minDays = leave?.minDays || LEAVE_DAYS;
+  const earliest = leave?.earliestDate || nepalDate(minDays);
+  const today = nepalDate(0);
+  const planDates = Array.from({ length: 14 }, (_, i) => addDays(earliest, i));
+  const emergencyDates = [];
+  for (let d = today; d < earliest && emergencyDates.length < 10; d = addDays(d, 1)) emergencyDates.push(d);
+
+  useEffect(() => {
+    if (visible) { setMode(null); setOffDate(null); setReason(null); setMessage(''); }
+  }, [visible]);
+
+  const choose = (m) => {
+    setMode(m);
+    setReason(null);
+    if (m === 'plan') setOffDate(earliest);
+    else setOffDate(viewDate >= today && viewDate < earliest ? viewDate : today);
+  };
+
+  const submitPlan = () => {
+    if (!offDate || !reason) return;
+    const label = REASONS.find((r) => r.id === reason)?.label || reason;
+    Alert.alert(`Take ${dayLabel(offDate)} off?`, `Reason: ${label}. Your monthly rides that day go to a backup driver.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Yes, book leave',
+        onPress: async () => {
+          setSending(true);
+          try {
+            const res = await userApi.reportSubscriptionDayOff({ date: offDate, reason });
+            onPlanned?.(offDate, res.data || null);
+          } catch (e) {
+            Alert.alert('Could not save', e?.message || 'Please try again.');
+          } finally {
+            setSending(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const sendEmergency = async () => {
+    if (!offDate || !reason) return;
+    setSending(true);
+    try {
+      await userApi.sendSubscriptionEmergency({ date: offDate, reason, message: message.trim() });
+      setMode('sent');
+    } catch (e) {
+      Alert.alert('Could not send', e?.message || 'Please try again, or call support.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const reasonChips = (
+    <View style={styles.chips}>
+      {REASONS.map((r) => (
+        <Chip key={r.id} label={r.label} active={reason === r.id} onPress={() => setReason(r.id)} />
+      ))}
+    </View>
+  );
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.modalWrap} pointerEvents="box-none">
-        <View style={styles.modalCard}>
-          <Text style={styles.h2}>Why can't you drive {dayWord}?</Text>
-          <Text style={[styles.muted, { marginTop: spacing.xs }]}>A backup driver will take your monthly rides.</Text>
-          <View style={[styles.chips, { marginTop: spacing.lg }]}>
-            {REASONS.map((r) => (
-              <Chip key={r.id} label={r.label} onPress={() => onPick(r.id)} />
-            ))}
-          </View>
-          <Button variant="ghost" label="Cancel" onPress={onClose} style={{ marginTop: spacing.md }} />
-        </View>
+      <View style={styles.sheetWrap}>
+        <Sheet tall>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {mode === null ? (
+              <>
+                <Text style={styles.h2}>Need a day off?</Text>
+                <Text style={[styles.muted, { marginTop: spacing.xs }]}>
+                  Plan leave at least {minDays} days ahead. For anything sooner, contact monthly emergency support.
+                </Text>
+                <Pressable style={styles.optionRow} onPress={() => choose('plan')}>
+                  <Ionicons name="calendar-outline" size={20} color={colors.text} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.riderName}>Plan leave ({minDays}+ days ahead)</Text>
+                    <Text style={styles.muted}>From {dayLabel(earliest)}. A backup takes your rides.</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+                </Pressable>
+                <Pressable style={styles.optionRow} onPress={() => choose('emergency')}>
+                  <Ionicons name="medkit-outline" size={20} color={colors.danger} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.riderName}>Emergency</Text>
+                    <Text style={styles.muted}>Sick today, or sooner than {minDays} days.</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+                </Pressable>
+                <Button variant="ghost" label="Close" onPress={onClose} style={{ marginTop: spacing.md }} />
+              </>
+            ) : mode === 'plan' ? (
+              <>
+                <Text style={styles.h2}>Plan leave</Text>
+                <Text style={[styles.muted, { marginTop: spacing.xs }]}>Pick a day from {dayLabel(earliest)} on.</Text>
+                <Text style={[styles.fieldLabel, { marginTop: spacing.lg }]}>Day</Text>
+                <DateChips dates={planDates} value={offDate} onPick={setOffDate} />
+                <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Reason</Text>
+                {reasonChips}
+                <Button label={sending ? 'Saving...' : 'Book leave'} onPress={submitPlan}
+                  disabled={sending || !offDate || !reason} style={{ marginTop: spacing.xl }} />
+                <Button variant="ghost" label="Back" onPress={() => setMode(null)} style={{ marginTop: spacing.sm }} />
+              </>
+            ) : mode === 'emergency' ? (
+              <>
+                <Text style={styles.h2}>Monthly emergency support</Text>
+                <Text style={[styles.muted, { marginTop: spacing.xs }]}>
+                  Support marks you off and arranges a cover driver.
+                </Text>
+                {emergencyPhone ? (
+                  <Button label="Call emergency support" onPress={() => callNumber(emergencyPhone)}
+                    leftIcon={<Ionicons name="call" size={16} color="#fff" />} style={{ marginTop: spacing.lg }} />
+                ) : null}
+                <Text style={[styles.section, { marginTop: spacing.xl }]}>Or send a request</Text>
+                <Text style={[styles.fieldLabel, { marginTop: spacing.sm }]}>Day</Text>
+                <DateChips dates={emergencyDates} value={offDate} onPick={setOffDate} />
+                <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Reason</Text>
+                {reasonChips}
+                <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Message</Text>
+                <TextInput
+                  style={[styles.input, styles.messageBox]}
+                  placeholder="What happened? (optional)"
+                  placeholderTextColor={colors.textFaint}
+                  value={message}
+                  onChangeText={setMessage}
+                  multiline
+                  maxLength={500}
+                />
+                <Button variant="danger" label={sending ? 'Sending...' : 'Send emergency request'} onPress={sendEmergency}
+                  disabled={sending || !offDate || !reason} style={{ marginTop: spacing.lg }} />
+                <Button variant="ghost" label="Back" onPress={() => setMode(null)} style={{ marginTop: spacing.sm }} />
+              </>
+            ) : (
+              <>
+                <Ionicons name="checkmark-circle" size={36} color={colors.success} style={{ alignSelf: 'center' }} />
+                <Text style={[styles.h2, { textAlign: 'center', marginTop: spacing.sm }]}>Request sent</Text>
+                <Text style={[styles.body, { textAlign: 'center', marginTop: spacing.xs }]}>
+                  Support has your request. They'll call you and arrange a cover driver.
+                </Text>
+                {emergencyPhone ? (
+                  <Button variant="secondary" label="Call emergency support" onPress={() => callNumber(emergencyPhone)}
+                    leftIcon={<Ionicons name="call" size={16} color={colors.text} />} style={{ marginTop: spacing.lg }} />
+                ) : null}
+                <Button label="Done" onPress={onClose} style={{ marginTop: spacing.md }} />
+              </>
+            )}
+          </ScrollView>
+        </Sheet>
       </View>
     </Modal>
   );
@@ -209,8 +379,8 @@ function RidesPart() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [reasonOpen, setReasonOpen] = useState(false);
-  const [result, setResult] = useState(null);
+  const [offOpen, setOffOpen] = useState(false);
+  const [result, setResult] = useState(null); // { date, covered, uncovered }
   const date = nepalDate(day);
   const dayWord = day === 0 ? 'today' : 'tomorrow';
 
@@ -228,28 +398,10 @@ function RidesPart() {
 
   useEffect(() => { setResult(null); load(); }, [load]);
 
-  const reportOff = (reason) => {
-    setReasonOpen(false);
-    const label = REASONS.find((r) => r.id === reason)?.label || reason;
-    Alert.alert(`Take ${dayWord} off?`, `Reason: ${label}. Your monthly rides go to a backup driver.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Yes, I\'m off',
-        style: 'destructive',
-        onPress: async () => {
-          setBusy(true);
-          try {
-            const res = await userApi.reportSubscriptionDayOff({ date, reason });
-            setResult(res.data || null);
-            await load();
-          } catch (e) {
-            Alert.alert('Could not save', e?.message || 'Please try again.');
-          } finally {
-            setBusy(false);
-          }
-        },
-      },
-    ]);
+  const onPlanned = (offDate, res) => {
+    setOffOpen(false);
+    setResult({ ...(res || {}), date: offDate });
+    load();
   };
 
   const comeBack = () => {
@@ -274,6 +426,7 @@ function RidesPart() {
   };
 
   const legs = runLegs(data?.runs);
+  const standby = data?.standby && data.standby.status !== 'released' ? data.standby : null;
 
   return (
     <ScrollView
@@ -284,6 +437,24 @@ function RidesPart() {
         <Chip label="Today" active={day === 0} onPress={() => setDay(0)} />
         <Chip label="Tomorrow" active={day === 1} onPress={() => setDay(1)} />
       </View>
+
+      {standby ? (
+        <View style={[styles.card, styles.standbyCard]}>
+          <View style={styles.runTop}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={colors.success} />
+            <Text style={[styles.h3, { flex: 1 }]}>
+              On standby {dayWord}{standby.areaName ? ` · ${standby.areaName} area` : ''}
+            </Text>
+          </View>
+          <Text style={[styles.muted, { marginTop: 4 }]}>
+            Stay nearby. If a monthly driver is off, you'll get their ride here.
+            {standby.fee ? ` Rs ${standby.fee} for the day.` : ''}
+          </Text>
+          {standby.status === 'covering' ? (
+            <Text style={[styles.muted, { marginTop: 4, color: colors.warn }]}>You're covering a ride {dayWord}.</Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {data?.off ? (
         <View style={[styles.card, styles.offCard]}>
@@ -297,7 +468,8 @@ function RidesPart() {
 
       {result ? (
         <View style={styles.card}>
-          <Text style={styles.h3}>Who takes your rides</Text>
+          <Text style={styles.h3}>Leave booked: {dayLabel(result.date)}</Text>
+          <Text style={[styles.muted, { marginTop: 2 }]}>Who takes your rides</Text>
           {(result.covered || []).map((c) => (
             <Text key={`c-${c.subscriptionId}`} style={styles.resultLine}>
               {c.coverDriverName ? `${c.coverDriverName} covers ${c.riderName}'s ride` : `A backup driver covers ${c.riderName}'s ride`}
@@ -322,15 +494,22 @@ function RidesPart() {
         legs.map((l) => <RunCard key={l.key} leg={l} today={day === 0} onChanged={load} />)
       ) : null}
 
-      {data && !data.off ? (
-        <Pressable onPress={() => setReasonOpen(true)} disabled={busy} style={styles.offLink} hitSlop={6}>
-          <Ionicons name="bandage-outline" size={15} color={colors.textMuted} />
-          <Text style={styles.offLinkText}>Can't drive {dayWord}? A backup takes your rides</Text>
+      {data ? (
+        <Pressable onPress={() => setOffOpen(true)} disabled={busy} style={styles.offLink} hitSlop={6}>
+          <Ionicons name="calendar-outline" size={15} color={colors.textMuted} />
+          <Text style={styles.offLinkText}>Need a day off?</Text>
         </Pressable>
       ) : null}
 
       {busy ? <ActivityIndicator style={{ marginTop: spacing.md }} color={colors.text} /> : null}
-      <ReasonModal visible={reasonOpen} dayWord={dayWord} onClose={() => setReasonOpen(false)} onPick={reportOff} />
+      <DayOffSheet
+        visible={offOpen}
+        viewDate={date}
+        leave={data?.leave}
+        emergencyPhone={data?.emergencyPhone || null}
+        onClose={() => setOffOpen(false)}
+        onPlanned={onPlanned}
+      />
     </ScrollView>
   );
 }
@@ -689,6 +868,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md, borderWidth: 1, borderColor: colors.border, ...shadow.card,
   },
   offCard: { backgroundColor: colors.warnSoft, borderColor: colors.warnSoft },
+  standbyCard: { borderColor: colors.success },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   h2: { ...type.h2, color: colors.text },
@@ -739,11 +919,13 @@ const styles = StyleSheet.create({
   resultLine: { ...type.body, color: colors.text, marginTop: 6 },
 
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
-  modalWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  modalCard: {
-    width: '100%', maxWidth: 360, backgroundColor: colors.surface,
-    borderRadius: radius.xl, padding: spacing.xl, ...shadow.card,
+  sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  dateRow: { flexDirection: 'row', gap: spacing.sm, paddingRight: spacing.md },
+  optionRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md,
+    padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
   },
+  messageBox: { minHeight: 72, textAlignVertical: 'top' },
 
   input: {
     backgroundColor: colors.surfaceMuted, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,

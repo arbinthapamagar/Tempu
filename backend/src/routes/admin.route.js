@@ -27,7 +27,10 @@ import {
     broadcastNotification, getNotificationHistory, getNotificationRecipients,
     getMyAdminNotifications, markMyNotificationRead, markAllMyNotificationsRead,
 } from '../controller/admin.controller.js';
-import { getSubscriptionDriverMatches, assignDriverToSubscription, setSubscriptionDayCover } from '../controller/admin.subscription.controller.js';
+import {
+    getSubscriptionDriverMatches, assignDriverToSubscription, setSubscriptionDayCover,
+    getStandbyRoster, buildStandbyRoster, replaceStandby, saveStandbySettings, adminMarkDriverOff,
+} from '../controller/admin.subscription.controller.js';
 
 const adminRouter = Router();
 
@@ -135,12 +138,17 @@ adminRouter.get('/transactions/export', exportTransactions);
 adminRouter.get('/transactions/:id', getTransactionById);
 
 // Subscriptions
+adminRouter.get('/subscriptions/standby', getStandbyRoster); // before /subscriptions/:id
 adminRouter.get('/subscriptions', getSubscriptions);
 adminRouter.get('/subscriptions/:id', getSubscriptionById);
 adminRouter.patch('/subscriptions/:id/status', updateSubscriptionStatus);
 adminRouter.patch('/subscriptions/:id/assign-driver', assignDriverToSubscription);
 adminRouter.get('/subscriptions/:id/driver-matches', getSubscriptionDriverMatches);
 adminRouter.patch('/subscriptions/:id/day-cover', setSubscriptionDayCover);
+adminRouter.post('/subscriptions/standby/build', buildStandbyRoster);
+adminRouter.post('/subscriptions/standby/:dutyId/replace', replaceStandby);
+adminRouter.put('/subscriptions/standby/settings', saveStandbySettings);
+adminRouter.post('/subscriptions/driver-off', adminMarkDriverOff);
 
 // Support
 adminRouter.get('/support-agents', getSupportAgents);
