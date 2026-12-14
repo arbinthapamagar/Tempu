@@ -11,6 +11,8 @@ const withdrawalSchema = new mongoose.Schema(
       required: true,
     },
     amount: { type: Number, required: true, min: 1 },
+    // Which balance the money came from: earnings/bonuses wallet, or the top-up.
+    source: { type: String, enum: ['wallet', 'topup'], default: 'wallet' },
 
     // Where the money should be sent
     method: {

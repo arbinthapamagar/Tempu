@@ -61,6 +61,8 @@ export default function DriverEarnings({ openTopup, onTopupOpened }) {
   // Cashout form
   const [showCashout, setShowCashout] = useState(false);
   const [method, setMethod] = useState('bank');
+  // Which balance to cash out: earnings & bonuses, or unused top-up.
+  const [source, setSource] = useState('wallet');
   const [amount, setAmount] = useState('');
   const [bankName, setBankName] = useState('');
   const [accountName, setAccountName] = useState('');
@@ -140,6 +142,9 @@ export default function DriverEarnings({ openTopup, onTopupOpened }) {
   const minTopup = Number(stats?.minBalance ?? DEFAULT_MIN_TOPUP);
   const summary = breakdown.summary || null;
   const recentTrips = breakdown.trips || [];
+  const days = breakdown.days || [];
+  const fromBalance = source === 'topup' ? Math.max(0, feeBalance) : balance;
+  const openCashout = (from) => { setSource(from); setShowCashout(true); };
 
   const resetForm = () => {
     setAmount(''); setBankName(''); setAccountName(''); setAccountNumber(''); setWalletId('');
@@ -152,7 +157,7 @@ export default function DriverEarnings({ openTopup, onTopupOpened }) {
       Alert.alert('Invalid amount', `Minimum withdrawal is ${money(MIN_WITHDRAWAL)}.`);
       return;
     }
-    if (parsed > balance) {
+    if (parsed > fromBalance) {
       Alert.alert('Insufficient balance', 'You cannot withdraw more than your available balance.');
       return;
     }
@@ -170,10 +175,10 @@ export default function DriverEarnings({ openTopup, onTopupOpened }) {
       const destination = method === 'bank'
         ? { bankName, accountName, accountNumber }
         : { walletId };
-      await userApi.requestWithdrawal({ amount: parsed, method, destination });
+      const res = await userApi.requestWithdrawal({ amount: parsed, method, destination, source });
       setShowCashout(false);
       resetForm();
-      Alert.alert('Request sent', 'Your withdrawal request has been submitted for approval.');
+      Alert.alert('Request sent', res?.message && res.message !== 'Withdrawal requested' ? res.message : 'Your withdrawal request has been submitted for approval.');
       load();
     } catch (e) {
       Alert.alert('Failed', e?.message || 'Could not submit withdrawal.');
@@ -301,12 +306,12 @@ export default function DriverEarnings({ openTopup, onTopupOpened }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.balanceLabel}>Available to withdraw</Text>
             <Text style={styles.balanceValue}>{money(balance)}</Text>
-            <Text style={styles.feeHint}>Fares riders paid in the app. Cash fares are already with you.</Text>
+            <Text style={styles.feeHint}>App-paid fares, standby pay and bonuses. Cash fares are already with you.</Text>
           </View>
           <Button
             label="Cash out"
             size="sm"
-            onPress={() => setShowCashout(true)}
+            onPress={() => openCashout('wallet')}
             disabled={balance < MIN_WITHDRAWAL}
           />
         </View>
@@ -324,7 +329,12 @@ export default function DriverEarnings({ openTopup, onTopupOpened }) {
                   : 'Tempu takes a small fee per ride from here.'}
             </Text>
           </View>
-          <Button label="Top up" size="sm" onPress={() => setShowTopup(true)} />
+          <View style={{ gap: spacing.xs }}>
+            <Button label="Top up" size="sm" onPress={() => setShowTopup(true)} />
+            {feeBalance >= MIN_WITHDRAWAL ? (
+              <Button label="Withdraw" size="sm" variant="ghost" onPress={() => openCashout('topup')} />
+            ) : null}
+          </View>
         </View>
 
         <View style={styles.statRow}>
@@ -343,6 +353,29 @@ export default function DriverEarnings({ openTopup, onTopupOpened }) {
             <Text style={styles.statLabel}>Cancelled</Text>
           </View>
         </View>
+
+        {/* Each day: what they kept, km driven and Rs/km */}
+        {days.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>By day</Text>
+            {days.map((d) => (
+              <View key={d.date} style={styles.tripRow}>
+                <View style={styles.tripHead}>
+                  <Text style={styles.tripRoute} numberOfLines={1}>
+                    {new Date(`${d.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                  </Text>
+                  <Text style={styles.tripKeep}>{rs(d.net)}</Text>
+                </View>
+                <Text style={styles.bidMeta}>
+                  {d.trips} {d.trips === 1 ? 'trip' : 'trips'} · fares {rs(d.fares)} · Tempu fee -{rs(d.fees)}
+                </Text>
+                <Text style={styles.bidMeta}>
+                  {d.km > 0 ? `${kmLabel(d.km)} driven · ${rsPerKm(d.perKm)}` : 'km not recorded'}
+                </Text>
+              </View>
+            ))}
+          </>
+        )}
 
         {/* Completed trips in the range: fare, fee, take-home, km */}
         {recentTrips.length > 0 && (
@@ -413,7 +446,15 @@ export default function DriverEarnings({ openTopup, onTopupOpened }) {
           <Sheet tall>
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text style={styles.sheetTitle}>Cash out</Text>
-              <Text style={styles.sheetSub}>Available: {money(balance)}</Text>
+              <Text style={styles.fieldLabel}>From</Text>
+              <View style={styles.methodRow}>
+                <Chip label={`Earnings & bonuses · ${money(balance)}`} active={source === 'wallet'} onPress={() => setSource('wallet')} />
+                <Chip label={`Top-up · ${money(Math.max(0, feeBalance))}`} active={source === 'topup'} onPress={() => setSource('topup')} />
+              </View>
+              <Text style={styles.sheetSub}>Available: {money(fromBalance)}</Text>
+              {source === 'topup' ? (
+                <Text style={styles.feeHint}>Keep at least {rs(minTopup)} in your top-up to go online.</Text>
+              ) : null}
 
               <Text style={styles.fieldLabel}>Method</Text>
               <View style={styles.methodRow}>
