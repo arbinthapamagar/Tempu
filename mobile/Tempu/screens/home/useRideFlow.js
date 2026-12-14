@@ -115,12 +115,15 @@ export default function useRideFlow() {
   const [fares, setFares] = useState({});
   const [fareError, setFareError] = useState('');
   const [surge, setSurge] = useState(1); // demand-zone multiplier at the pickup
+  // Why fares are higher now: { night, weather, demand, demandTier, combined }
+  const [fareMultipliers, setFareMultipliers] = useState(null);
   const [routeKm, setRouteKm] = useState(null); // pickup to drop-off (A to B)
   useEffect(() => {
     if (step !== 'options' || !pickupCoords || !destCoords) {
       setFares({});
       setFareError('');
       setSurge(1);
+      setFareMultipliers(null);
       // Keep the A-to-B km while bidding: the bids sheet shows Rs/km with it.
       if (step !== 'bidding') setRouteKm(null);
       return;
@@ -135,6 +138,7 @@ export default function useRideFlow() {
             lat2: destCoords.lat, lng2: destCoords.lng,
           });
           if (res.data?.surge) setSurge(res.data.surge);
+          if (res.data?.multipliers && !cancelled) setFareMultipliers(res.data.multipliers);
           if (res.data?.distanceKm) setRouteKm(res.data.distanceKm);
           return [v.id, res.data?.standardFare ?? null, null];
         } catch (err) {
@@ -435,6 +439,7 @@ export default function useRideFlow() {
     fares,
     fareError,
     surge,
+    fareMultipliers,
     routeKm,
     tripId,
     bids,

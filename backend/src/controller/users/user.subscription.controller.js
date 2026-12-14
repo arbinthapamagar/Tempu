@@ -32,8 +32,10 @@ async function quoteFor(pickup, dropoff, days, roundTrip) {
     if (km < 0.3) throw new apiError(400, 'The two places must be more than 300 m apart');
     if (km > MAX_TRIP_KM) throw new apiError(400, `The two places are ${Math.round(km)} km apart. Monthly plans are within the city.`);
     const pricing = await Pricing.findOne({ key: 'global' });
-    // Daytime rate, no surge: a plan price shouldn't swing with rush hour.
-    const perRide = pricing ? computeStandardFare(pricing, { vehicleType: PLAN_VEHICLE, distanceKm: km, hour: 12 }) : null;
+    // Daytime rate with no surge and no rain boost: a month's price shouldn't
+    // swing with rush hour or with the weather on the day someone signs up.
+    const calm = pricing ? { ...pricing.toObject(), premium: { ...(pricing.premium?.toObject?.() || pricing.premium || {}), multiplier: 1 } } : null;
+    const perRide = calm ? computeStandardFare(calm, { vehicleType: PLAN_VEHICLE, distanceKm: km, hour: 12 }) : null;
     const base = perRide ?? Math.max(Math.round(km * 15), 50);
     return { distanceKm: Math.round(km * 10) / 10, ...monthlyQuote(base, { days, roundTrip }) };
 }

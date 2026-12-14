@@ -1,12 +1,43 @@
-import { Zap, CloudRain, Clock, Ruler, BatteryCharging, Coins } from '@/components/ui/icons'
+import { Zap, CloudRain, Clock, Ruler, BatteryCharging, Coins, Moon, TrendingUp } from '@/components/ui/icons'
 import { Card, Slider, Toggle, Field } from './Slider'
-import { VEHICLE_KEYS, VEHICLE_META, getActiveSlot, currentHour } from '../../utils/fareCalc'
+import { VEHICLE_KEYS, VEHICLE_META, getActiveSlot, currentHour, nightOf, demandOf, maxCombinedOf, premiumActive } from '../../utils/fareCalc'
+
+// "Ends in" choices for the rain boost. 'today' = midnight Nepal time.
+const BOOST_ENDS = [
+  { key: '1h', label: '1 hour' },
+  { key: '3h', label: '3 hours' },
+  { key: '6h', label: '6 hours' },
+  { key: 'today', label: 'End of today' },
+  { key: 'off', label: 'Until I turn it off' },
+]
+
+function boostUntil(key, now = new Date()) {
+  const h = { '1h': 1, '3h': 3, '6h': 6 }[key]
+  if (h) return new Date(now.getTime() + h * 3600000).toISOString()
+  if (key === 'today') {
+    // next midnight in Nepal (UTC+5:45)
+    const npt = new Date(now.getTime() + 345 * 60000)
+    const mid = Date.UTC(npt.getUTCFullYear(), npt.getUTCMonth(), npt.getUTCDate() + 1)
+    return new Date(mid - 345 * 60000).toISOString()
+  }
+  return null
+}
+
+function fmtWhen(iso) {
+  return new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kathmandu', weekday: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+const pad = (h) => `${String(h).padStart(2, '0')}:00`
 
 const PREMIUM_LABELS = ['Normal', 'Light Rain', 'Heavy Rain', 'Peak Hour', 'Festival', 'Strike', 'Bandh']
 
 export function AdminControls({ config, setConfig, activeSlotIndex, setActiveSlotIndex }) {
   const patch = (p) => setConfig((c) => ({ ...c, ...p }))
   const patchPremium = (p) => setConfig((c) => ({ ...c, premium: { ...c.premium, ...p } }))
+  const night = nightOf(config)
+  const demand = demandOf(config)
+  const patchNight = (p) => setConfig((c) => ({ ...c, night: { ...nightOf(c), ...p } }))
+  const patchDemand = (p) => setConfig((c) => ({ ...c, demand: { ...demandOf(c), ...p } }))
   const patchLD = (p) => setConfig((c) => ({ ...c, longDistanceDiscount: { ...c.longDistanceDiscount, ...p } }))
   const patchDriverFee = (p) => setConfig((c) => ({ ...c, driverFee: { ...c.driverFee, ...p } }))
   const patchSlot = (i, p) => setConfig((c) => ({ ...c, timeSlots: c.timeSlots.map((s, idx) => (idx === i ? { ...s, ...p } : s)) }))
@@ -38,34 +69,51 @@ export function AdminControls({ config, setConfig, activeSlotIndex, setActiveSlo
         </div>
       </Card>
 
-      {/* Driver per-ride fee (flat, deducted from the driver's top-up balance) */}
-      <Card title="Driver Per-Ride Fee" icon={Coins}>
+      {/* Tempu fee: % of each fare, taken from the driver's top-up */}
+      <Card title="Driver Fee & Top-up" icon={Coins}>
         <p className="text-xs text-gray-500 mb-3">
-          Flat fee (not a %) deducted from the driver's top-up balance on each completed ride, based on the agreed fare.
+          Taken from the driver's top-up on each completed ride. Drivers need the minimum top-up to go online, and enough for the fee to bid.
         </p>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Fare threshold (Rs)" value={df.threshold} onChange={(v) => patchDriverFee({ threshold: v })} min={0} />
-          <Field label="Intro rides (first N)" value={df.introRides} onChange={(v) => patchDriverFee({ introRides: v })} min={0} />
+          <Field label="Tempu fee (% of fare)" value={df.percent ?? 5} onChange={(v) => patchDriverFee({ percent: v })} min={0} step={0.5} />
+          <Field label="Minimum top-up to go online (Rs)" value={df.minBalance ?? 50} onChange={(v) => patchDriverFee({ minBalance: v })} min={0} />
         </div>
-        <div className="mt-3">
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">First {df.introRides ?? 10} rides</p>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={`Fare < ${df.threshold ?? 80}`} value={df.introBelow} onChange={(v) => patchDriverFee({ introBelow: v })} min={0} />
-            <Field label={`Fare ≥ ${df.threshold ?? 80}`} value={df.introAbove} onChange={(v) => patchDriverFee({ introAbove: v })} min={0} />
-          </div>
-        </div>
-        <div className="mt-3">
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">After {df.introRides ?? 10} rides</p>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={`Fare < ${df.threshold ?? 80}`} value={df.laterBelow} onChange={(v) => patchDriverFee({ laterBelow: v })} min={0} />
-            <Field label={`Fare ≥ ${df.threshold ?? 80}`} value={df.laterAbove} onChange={(v) => patchDriverFee({ laterAbove: v })} min={0} />
-          </div>
-        </div>
+        <p className="text-[11px] text-gray-400 mt-2">
+          0-30% (0 falls back to the old flat per-ride amounts). Example: Rs 150 fare at {df.percent ?? 5}% = Rs {((150 * (Number(df.percent ?? 5) || 0)) / 100).toFixed(2)} fee.
+        </p>
       </Card>
 
       {/* Weather / event premium */}
       <Card title="Weather / Event Premium" icon={CloudRain}>
         <div className="space-y-3">
+          <BoostStatus premium={config.premium} />
+          <div className="rounded-lg border border-blue-100 bg-blue-50/40 p-3 space-y-2">
+            <p className="text-sm font-semibold text-gray-800">Rain boost</p>
+            <div className="flex flex-wrap gap-1.5">
+              {[1.2, 1.3, 1.5].map((m) => (
+                <button key={m} onClick={() => patchPremium({ multiplier: m, label: config.premium?.label && config.premium.label !== 'Normal' ? config.premium.label : 'Light Rain', applyToAllCities: true })}
+                  className={`text-xs px-2.5 py-1 rounded-full border ${Number(config.premium?.multiplier) === m ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-200 text-gray-600 hover:border-blue-300'}`}>
+                  ×{m}
+                </button>
+              ))}
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Ends in</p>
+              <div className="flex flex-wrap gap-1.5">
+                {BOOST_ENDS.map((o) => (
+                  <button key={o.key} onClick={() => patchPremium({ until: boostUntil(o.key) })}
+                    className="text-xs px-2.5 py-1 rounded-full border border-gray-200 text-gray-600 hover:border-blue-300">
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button onClick={() => patchPremium({ multiplier: 1, label: 'Normal', until: null })}
+              className="text-xs font-medium px-2.5 py-1 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50">
+              Turn boost off
+            </button>
+            <p className="text-xs text-gray-400">Press Save to apply.</p>
+          </div>
           <Slider label="Premium multiplier" value={config.premium?.multiplier} min={1} max={3} step={0.1}
             onChange={(v) => patchPremium({ multiplier: v })} format={(v) => v.toFixed(1)} suffix="×" />
           <div className="flex flex-wrap gap-1.5">
@@ -79,6 +127,47 @@ export function AdminControls({ config, setConfig, activeSlotIndex, setActiveSlo
           <Toggle label="Apply premium to all cities at once"
             checked={!!config.premium?.applyToAllCities}
             onChange={(v) => patchPremium({ applyToAllCities: v })} />
+        </div>
+      </Card>
+
+      {/* Night rate (automatic, Nepal time) */}
+      <Card title="Night Rate" icon={Moon}>
+        <div className="space-y-3">
+          <Toggle label="Raise fares at night automatically" checked={night.enabled}
+            hint={`${pad(night.startHour)} to ${pad(night.endHour)} Nepal time. Replaces the time slot during these hours.`}
+            onChange={(v) => patchNight({ enabled: v })} />
+          {night.enabled && (
+            <>
+              <div className="flex items-center gap-2">
+                <Field type="number" min={0} value={night.startHour} onChange={(v) => patchNight({ startHour: v })} className="w-16" />
+                <span className="text-xs text-gray-400">to</span>
+                <Field type="number" min={0} value={night.endHour} onChange={(v) => patchNight({ endHour: v })} className="w-16" />
+                <span className="text-xs text-gray-400">hrs (0-23)</span>
+              </div>
+              <Slider label="Night multiplier" value={night.multiplier} min={1} max={3} step={0.1}
+                onChange={(v) => patchNight({ multiplier: v })} format={(v) => v.toFixed(1)} suffix="×" />
+            </>
+          )}
+        </div>
+      </Card>
+
+      {/* Demand zone tiers */}
+      <Card title="Demand Zones" icon={TrendingUp}>
+        <p className="text-xs text-gray-500 mb-3">
+          Applied automatically where ride requests outnumber free drivers nearby (about 1 km area).
+        </p>
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Busy: extra requests ≥" value={demand.busyExtra} onChange={(v) => patchDemand({ busyExtra: v })} min={1} />
+            <Field label="Very busy: extra requests ≥" value={demand.massiveExtra} onChange={(v) => patchDemand({ massiveExtra: v })} min={1} />
+          </div>
+          <Slider label="Busy area multiplier" value={demand.busyMultiplier} min={1} max={3} step={0.1}
+            onChange={(v) => patchDemand({ busyMultiplier: v })} format={(v) => v.toFixed(1)} suffix="×" />
+          <Slider label="Very busy area multiplier" value={demand.massiveMultiplier} min={1} max={3} step={0.1}
+            onChange={(v) => patchDemand({ massiveMultiplier: v })} format={(v) => v.toFixed(1)} suffix="×" />
+          <Slider label="Combined cap (night × weather × demand)" value={maxCombinedOf(config)} min={1} max={3} step={0.1}
+            onChange={(v) => patch({ maxCombinedMultiplier: v })} format={(v) => v.toFixed(1)} suffix="×"
+            hint="Fares never go above this many times the normal per-km rate." />
         </div>
       </Card>
 
@@ -145,5 +234,27 @@ export function AdminControls({ config, setConfig, activeSlotIndex, setActiveSlo
         </div>
       </Card>
     </div>
+  )
+}
+
+// Shows whether the rain/event boost is live and when it ends.
+export function BoostStatus({ premium }) {
+  const m = Number(premium?.multiplier) || 1
+  const on = m > 1 && premium?.applyToAllCities
+  const live = on && premiumActive({ premium })
+  if (!on) {
+    return <p className="text-xs text-gray-500 rounded-lg bg-gray-50 px-3 py-2">No weather boost is on.</p>
+  }
+  if (!live) {
+    return (
+      <p className="text-xs text-gray-500 rounded-lg bg-gray-50 px-3 py-2">
+        {premium.label || 'Boost'} ×{m} ended at {fmtWhen(premium.until)}.
+      </p>
+    )
+  }
+  return (
+    <p className="text-xs font-medium text-blue-800 rounded-lg bg-blue-50 border border-blue-200 px-3 py-2">
+      Live: {premium.label || 'Boost'} ×{m} on all fares, {premium.until ? `ends ${fmtWhen(premium.until)} (Nepal time)` : 'until turned off'}.
+    </p>
   )
 }

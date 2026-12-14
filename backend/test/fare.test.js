@@ -1,7 +1,7 @@
 // Standard fare floor (utils/fareCalc.js). node --test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeStandardFare, minPerKmOf, DEFAULT_MIN_PER_KM } from '../src/utils/fareCalc.js';
+import { computeStandardFare, fareMultipliers, nepalHour, minPerKmOf, DEFAULT_MIN_PER_KM } from '../src/utils/fareCalc.js';
 
 // Today's local pricing: cost-based Tempu rate is only ~Rs 4.5/km.
 const config = {
@@ -33,4 +33,61 @@ test('a rate already above the minimum is not lowered', () => {
     // per km = (17 + 10) * 1.2 * 1.1 = 35.64 > 15
     const fare = computeStandardFare(pricey, { vehicleType: 'tuktuk', distanceKm: 5, hour: 12 });
     assert.equal(fare, Math.round((30 + 35.64 * 5) * 1.13));
+});
+
+// Night rate, rain boost, demand tiers and the combined cap.
+// Flat config so the per-km rate is exactly the Rs 15 floor; no VAT.
+const flat = {
+    electricityCost: 17, vatPercent: 0, commissionPercent: 10, profitMarginPercent: 20,
+    premium: { multiplier: 1, label: 'Normal', applyToAllCities: true }, timeSlots: [],
+    vehicles: { tuktuk: { efficiency: 12, maintenancePerKm: 2, baseFare: 30 } },
+};
+const fare = (cfg, o) => computeStandardFare(cfg, { vehicleType: 'tuktuk', distanceKm: 10, ...o });
+
+test('nepalHour — UTC + 5:45', () => {
+    assert.equal(nepalHour(new Date('2026-12-14T14:14:00Z')), 19);
+    assert.equal(nepalHour(new Date('2026-12-14T14:15:00Z')), 20);
+    assert.equal(nepalHour(new Date('2026-12-14T20:00:00Z')), 1);
+});
+
+test('night rate 1.3x from 20:00 to 06:00 by default (old docs without night)', () => {
+    assert.equal(fare(flat, { hour: 12 }), 30 + 150);
+    assert.equal(fare(flat, { hour: 20 }), 30 + 195);
+    assert.equal(fare(flat, { hour: 2 }), 30 + 195);
+    assert.equal(fare(flat, { hour: 6 }), 30 + 150);
+    assert.equal(fare({ ...flat, night: { enabled: false } }, { hour: 22 }), 30 + 150);
+    assert.equal(fare({ ...flat, night: { enabled: true, startHour: 22, endHour: 5, multiplier: 1.5 } }, { hour: 21 }), 30 + 150);
+    assert.equal(fare({ ...flat, night: { enabled: true, startHour: 22, endHour: 5, multiplier: 1.5 } }, { hour: 23 }), 30 + 225);
+});
+
+test('night replaces the time slot (not charged twice)', () => {
+    const pricey = { ...flat, vehicles: { tuktuk: { efficiency: 1, maintenancePerKm: 10, baseFare: 30 } } };
+    // per km = 27 * 1.2 * 1.1 = 35.64
+    const slots = [{ name: 'Late', startHour: 20, endHour: 6, multiplier: 1.5 }, { name: 'Day', startHour: 6, endHour: 20, multiplier: 1.2 }];
+    const cfg = { ...pricey, timeSlots: slots };
+    assert.equal(fare(cfg, { hour: 12 }), Math.round(30 + 35.64 * 1.2 * 10));
+    assert.equal(fare(cfg, { hour: 23 }), Math.round(30 + 35.64 * 1.3 * 10)); // night, not 1.5 x 1.3
+});
+
+test('rain boost applies only until premium.until', () => {
+    const now = new Date('2026-12-14T06:00:00Z'); // 11:45 Nepal
+    const rain = (until) => ({ ...flat, premium: { multiplier: 1.2, label: 'Heavy Rain', applyToAllCities: true, until } });
+    assert.equal(fare(rain(null), { now }), 30 + 180);
+    assert.equal(fare(rain(new Date('2026-12-14T07:00:00Z')), { now }), 30 + 180);
+    assert.equal(fare(rain(new Date('2026-12-14T05:00:00Z')), { now }), 30 + 150);
+    const m = fareMultipliers(rain(null), { now });
+    assert.deepEqual(m.weather, { multiplier: 1.2, label: 'Heavy Rain' });
+    assert.equal(fareMultipliers(rain(new Date('2026-12-14T05:00:00Z')), { now }).weather, null);
+});
+
+test('demand tiers and the combined cap', () => {
+    assert.equal(fare(flat, { hour: 12, surge: 1.5 }), 30 + 225);
+    assert.equal(fare(flat, { hour: 12, surge: 2 }), 30 + 300);
+    // night 1.3 x rain 1.5 x massive 2 = 3.9 -> capped at 3
+    const cfg = { ...flat, premium: { multiplier: 1.5, label: 'Heavy Rain', applyToAllCities: true } };
+    const m = fareMultipliers(cfg, { hour: 23, surge: 2 });
+    assert.deepEqual(m, { night: 1.3, weather: { multiplier: 1.5, label: 'Heavy Rain' }, demand: 2, combined: 3, capped: true });
+    assert.equal(fare(cfg, { hour: 23, surge: 2 }), 30 + 450);
+    assert.equal(fare({ ...cfg, maxCombinedMultiplier: 2.5 }, { hour: 23, surge: 2 }), 30 + 375);
+    assert.deepEqual(fareMultipliers(flat, { hour: 12 }), { night: 1, weather: null, demand: 1, combined: 1, capped: false });
 });

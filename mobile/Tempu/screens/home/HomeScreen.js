@@ -226,6 +226,7 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
               fares={flow.fares}
               fareError={flow.fareError}
               surge={flow.surge}
+              multipliers={flow.fareMultipliers}
               routeKm={flow.routeKm}
               onConfirm={requestRide}
               loading={creatingTrip}

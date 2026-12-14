@@ -20,15 +20,85 @@ export function getActiveSlot(timeSlots = [], hour) {
   }) || null
 }
 
+// Hour of the day in Nepal (UTC+5:45, no daylight saving). Slots and the
+// night rate are in Nepal time, whatever the admin's browser clock says.
+export function nepalHour(now = new Date()) {
+  return new Date(new Date(now).getTime() + 345 * 60000).getUTCHours()
+}
+
 export function currentHour() {
-  return new Date().getHours()
+  return nepalHour()
+}
+
+// Defaults for settings older pricing docs may not have yet (same as server).
+export const NIGHT_DEFAULTS = { enabled: true, startHour: 20, endHour: 6, multiplier: 1.3 }
+export const DEMAND_DEFAULTS = { busyExtra: 2, busyMultiplier: 1.5, massiveExtra: 5, massiveMultiplier: 2 }
+export const DEFAULT_MAX_COMBINED = 3
+
+const numOr = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? d : Number(v))
+
+export function nightOf(config) {
+  const n = config?.night || {}
+  return {
+    enabled: n.enabled == null ? NIGHT_DEFAULTS.enabled : !!n.enabled,
+    startHour: numOr(n.startHour, NIGHT_DEFAULTS.startHour),
+    endHour: numOr(n.endHour, NIGHT_DEFAULTS.endHour),
+    multiplier: numOr(n.multiplier, NIGHT_DEFAULTS.multiplier),
+  }
+}
+
+export function demandOf(config) {
+  const d = config?.demand || {}
+  return Object.fromEntries(Object.keys(DEMAND_DEFAULTS).map((k) => [k, numOr(d[k], DEMAND_DEFAULTS[k])]))
+}
+
+export function maxCombinedOf(config) {
+  const v = numOr(config?.maxCombinedMultiplier, DEFAULT_MAX_COMBINED)
+  return v >= 1 ? v : DEFAULT_MAX_COMBINED
+}
+
+export function inHours(hour, start, end) {
+  if (start === end) return false
+  if (start < end) return hour >= start && hour < end
+  return hour >= start || hour < end
+}
+
+export function isNight(config, hour) {
+  const n = nightOf(config)
+  return n.enabled && n.multiplier > 0 && inHours(hour, n.startHour, n.endHour)
+}
+
+// The rain/event premium only counts until premium.until (null = no end).
+export function premiumActive(config, now = new Date()) {
+  const until = config?.premium?.until
+  if (!until) return true
+  const t = new Date(until).getTime()
+  return !Number.isFinite(t) || t > new Date(now).getTime()
 }
 
 // Premium that actually applies to a given city.
-export function effectivePremium(config, city) {
+export function effectivePremium(config, city, now = new Date()) {
   if (city?.premiumOverride) return { value: city.premiumMultiplier || 1, source: 'city' }
-  if (config?.premium?.applyToAllCities) return { value: config.premium.multiplier || 1, source: 'global' }
+  if (config?.premium?.applyToAllCities) {
+    if (!premiumActive(config, now)) return { value: 1, source: 'ended' }
+    return { value: config.premium.multiplier || 1, source: 'global' }
+  }
   return { value: 1, source: 'off' }
+}
+
+// Night x weather x demand for a ride, capped together (same as server).
+export function fareMultipliers(config, { hour, surge = 1, now = new Date(), city = null } = {}) {
+  const h = hour == null ? nepalHour(now) : hour
+  const night = isNight(config, h) ? nightOf(config).multiplier : 1
+  const p = effectivePremium(config, city, now)
+  const weather = p.value !== 1 ? { multiplier: p.value, label: config?.premium?.label || 'Premium' } : null
+  const s = Number(surge)
+  const demand = Number.isFinite(s) && s > 1 ? s : 1
+  const raw = night * (weather?.multiplier || 1) * demand
+  const max = maxCombinedOf(config)
+  const capped = raw > max
+  const combined = Math.round((capped ? max : raw) * 100) / 100
+  return { night, weather, demand, combined, capped, raw }
 }
 
 export function vehicleBaseFare(config, city, vehicleKey) {
@@ -59,7 +129,9 @@ export const MIN_BILLABLE_KM = 1
 // Keep in sync with backend/src/utils/fareCalc.js DEFAULT_MIN_PER_KM.
 export const DEFAULT_MIN_PER_KM = 15
 
-export function computeFare({ config, city, vehicleKey, pickup, drop, distance, slot }) {
+// hour: Nepal hour to simulate (defaults to the chosen slot's start hour).
+// surge: demand-zone multiplier (1, busy or very busy).
+export function computeFare({ config, city, vehicleKey, pickup, drop, distance, slot, hour, surge = 1, now = new Date() }) {
   const v = config?.vehicles?.[vehicleKey] || {}
   const efficiency = Number(v.efficiency) || 1
   const actualDist = Number(distance) || 0
@@ -87,11 +159,11 @@ export function computeFare({ config, city, vehicleKey, pickup, drop, distance, 
   const microAvg = (microPickup + microDrop) / 2
   const withMicro = withZone * microAvg
 
-  const premium = effectivePremium(config, city)
-  const withPremium = withMicro * premium.value
-
-  const slotMult = slot ? (Number(slot.multiplier) || 1) : 1
-  const withTimeSlot = withPremium * slotMult
+  const h = hour != null ? hour : (slot ? Number(slot.startHour) : currentHour())
+  const night = isNight(config, h)
+  // Night rate replaces the time slot, so night isn't charged twice.
+  const slotMult = slot && !night ? (Number(slot.multiplier) || 1) : 1
+  const withTimeSlot = withMicro * slotMult
 
   const ld = config.longDistanceDiscount || {}
   const discountApplies = ld.enabled && dist > (Number(ld.thresholdKm) || 0)
@@ -101,7 +173,12 @@ export function computeFare({ config, city, vehicleKey, pickup, drop, distance, 
     ? Number(config.minPerKm) : DEFAULT_MIN_PER_KM
   // Never below the fair minimum per km (same rule as the server).
   const minApplied = afterDiscount < minPerKm
-  const finalPerKm = Math.max(afterDiscount, minPerKm)
+  const flooredPerKm = Math.max(afterDiscount, minPerKm)
+
+  // Night x weather x demand on top of the floor, capped together.
+  const mult = fareMultipliers(config, { hour: h, surge, now, city })
+  const premium = effectivePremium(config, city, now)
+  const finalPerKm = flooredPerKm * mult.combined
 
   const baseFare = vehicleBaseFare(config, city, vehicleKey)
   const distanceCost = finalPerKm * dist
@@ -120,20 +197,25 @@ export function computeFare({ config, city, vehicleKey, pickup, drop, distance, 
     { label: `Commission (${commissionPct}%)`, factor: 1 + commissionPct / 100, amount: withCommission },
     { label: `Zone multiplier`, factor: zone, amount: withZone },
     { label: `Micro-zone (avg pickup & drop)`, factor: microAvg, amount: withMicro },
-    { label: `Weather/event premium${premium.source === 'city' ? ' (city)' : ''}`, factor: premium.value, amount: withPremium },
-    { label: `Time slot${slot ? ` · ${slot.name}` : ''}`, factor: slotMult, amount: withTimeSlot },
+    { label: night ? 'Time slot · replaced by night rate' : `Time slot${slot ? ` · ${slot.name}` : ''}`, factor: slotMult, amount: withTimeSlot },
   ]
   if (discountApplies) {
     rows.push({ label: `Long-distance discount (${discountPct}%)`, factor: 1 - discountPct / 100, amount: afterDiscount, discount: true })
   }
   if (minApplied) {
-    rows.push({ label: `Raised to minimum (Rs ${num(minPerKm)}/km)`, amount: finalPerKm })
+    rows.push({ label: `Raised to minimum (Rs ${num(minPerKm)}/km)`, amount: flooredPerKm })
   }
+  if (mult.night !== 1) rows.push({ label: 'Night rate', factor: mult.night, amount: flooredPerKm * mult.night })
+  if (mult.weather) {
+    rows.push({ label: `Weather/event · ${mult.weather.label}${premium.source === 'city' ? ' (city)' : ''}`, factor: mult.weather.multiplier, amount: flooredPerKm * mult.night * mult.weather.multiplier })
+  }
+  if (mult.demand !== 1) rows.push({ label: 'Demand zone', factor: mult.demand, amount: flooredPerKm * mult.raw })
+  if (mult.capped) rows.push({ label: `Capped at ×${num(mult.combined)} combined`, amount: finalPerKm })
   rows.push({ label: 'Final cost / km', amount: finalPerKm, strong: true })
 
   return {
     efficiency, elecPerKm, maintPerKm, baseCostPerKm, profitPerKm, subtotalPerKm,
-    withCommission, zone, withZone, microAvg, withMicro, premium, slotMult, withTimeSlot,
+    withCommission, zone, withZone, microAvg, withMicro, premium, slotMult, withTimeSlot, night, multipliers: mult,
     discountPct, finalPerKm, baseFare, distance: dist, actualDistance: actualDist,
     billedDistance: dist, distFloored, distanceCost, subtotalFare,
     vatPct, vat, finalFare, rows,

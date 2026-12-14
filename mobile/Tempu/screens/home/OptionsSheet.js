@@ -17,6 +17,22 @@ import { fonts } from '../../theme/type';
 
 const MIN_FARE = 50;
 const fmtX = (m) => String(Math.round(m * 100) / 100);
+
+// Short reasons for a higher fare, from the quote breakdown.
+function fareReasons(m, surge) {
+  const out = [];
+  if (m?.night > 1) out.push({ key: 'night', icon: 'moon', text: `Night rate x${fmtX(m.night)}` });
+  if (m?.weather?.multiplier > 1) {
+    const label = m.weather.label && m.weather.label !== 'Normal' ? m.weather.label : 'Weather';
+    out.push({ key: 'weather', icon: 'rainy', text: `${label} x${fmtX(m.weather.multiplier)}` });
+  }
+  const demand = m ? m.demand : surge;
+  if (demand > 1) {
+    const busy = m?.demandTier === 'massive' ? 'Very busy area' : 'Busy area';
+    out.push({ key: 'demand', icon: 'flame', text: `${busy} x${fmtX(demand)}` });
+  }
+  return out;
+}
 const FARE_STEP = 20;
 
 // Same photos as the Home service cards, so a ride looks the same everywhere.
@@ -37,6 +53,7 @@ export default function OptionsSheet({
   fares = {},
   fareError = '',
   surge = 1,
+  multipliers = null,
   routeKm = null,
   onConfirm,
   loading = false,
@@ -45,6 +62,7 @@ export default function OptionsSheet({
   walletBalance = 0,
 }) {
   const vehicle = VEHICLE_TYPES.find((v) => v.id === vehicleId);
+  const reasons = fareReasons(multipliers, surge);
   // Real fare for this route when the server quoted one, else the fixed default.
   const fareOf = (r) => fares?.[r.id] ?? r.baseFare;
   const suggested = vehicle ? fareOf(vehicle) : 0;
@@ -109,11 +127,12 @@ export default function OptionsSheet({
           </Text>
         )}
 
-        {surge > 1 ? (
+        {reasons.length ? (
           <View style={styles.surgeRow}>
-            <Ionicons name="flame" size={15} color="#c2410c" />
+            <Ionicons name={reasons[0].icon} size={15} color="#c2410c" />
             <Text style={styles.surgeText}>
-              High demand here: fares are {fmtX(surge)}x right now because many people are booking nearby.
+              Fares are higher right now: {reasons.map((r) => r.text).join(' · ')}
+              {multipliers?.capped ? ` (capped at x${fmtX(multipliers.combined)})` : ''}
             </Text>
           </View>
         ) : null}

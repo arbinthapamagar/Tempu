@@ -5,7 +5,7 @@ import { FareBreakdown } from './FareBreakdown'
 import { DriverEconomics } from './DriverEconomics'
 import {
   VEHICLE_KEYS, VEHICLE_META, computeFare, lookupDistance, travelTimeMinutes,
-  co2SavedKg, chargingCost, bidFeedback, suggestedRange, quickBid, rs,
+  co2SavedKg, chargingCost, bidFeedback, suggestedRange, quickBid, rs, demandOf,
 } from '../../utils/fareCalc'
 import toast from 'react-hot-toast'
 
@@ -39,15 +39,19 @@ export function Simulator({ config, activeSlotIndex, lockedCityName }) {
   const [openBreakdown, setOpenBreakdown] = useState(true)
   const [showCompare, setShowCompare] = useState(false)
   const [history, setHistory] = useState([])
+  const [demandTier, setDemandTier] = useState('normal')
 
   const slot = config.timeSlots?.[activeSlotIndex] || null
-  const premiumLabel = config.premium?.label || 'Normal'
-  const premiumValue = city?.premiumOverride ? city.premiumMultiplier : (config.premium?.applyToAllCities ? config.premium?.multiplier : 1)
+  const dm = demandOf(config)
+  const surge = demandTier === 'massive' ? dm.massiveMultiplier : demandTier === 'busy' ? dm.busyMultiplier : 1
 
   const autoDist = lookupDistance(city, pickup, drop) ?? FALLBACK_DISTANCE
   const distance = distOverride != null ? distOverride : autoDist
 
-  const f = computeFare({ config, city, vehicleKey, pickup, drop, distance, slot })
+  const f = computeFare({ config, city, vehicleKey, pickup, drop, distance, slot, surge })
+  const m = f.multipliers
+  const premiumLabel = m.weather?.label || 'Normal'
+  const premiumValue = m.weather?.multiplier || 1
   const standard = f.finalFare
   const range = suggestedRange(standard)
   const offered = parseFloat(bid) || 0
@@ -59,7 +63,7 @@ export function Simulator({ config, activeSlotIndex, lockedCityName }) {
 
   // Analytics across all cities for the selected vehicle + distance
   const perCity = cities.map((c) => {
-    const cf = computeFare({ config, city: c, vehicleKey, pickup, drop, distance, slot })
+    const cf = computeFare({ config, city: c, vehicleKey, pickup, drop, distance, slot, surge })
     return { name: c.name, perKm: cf.finalPerKm, fare: cf.finalFare }
   })
   const avgPerKm = perCity.length ? perCity.reduce((s, x) => s + x.perKm, 0) / perCity.length : 0
@@ -83,6 +87,7 @@ export function Simulator({ config, activeSlotIndex, lockedCityName }) {
       `${pickup} → ${drop} (${distance} km)`,
       `Time slot: ${slot?.name || '-'} (×${slot?.multiplier ?? 1})`,
       `Premium: ${premiumLabel} (×${premiumValue})`,
+      `Night: ×${m.night} · Demand: ×${m.demand} · Combined: ×${m.combined}${m.capped ? ' (capped)' : ''}`,
       `Final cost/km: ${rs(f.finalPerKm)}`,
       `Standard fare: ${rs(standard)}`,
       `Est. time: ${fmtTime(travelMin)} · CO₂ saved: ${co2.toFixed(2)} kg`,
@@ -105,11 +110,21 @@ export function Simulator({ config, activeSlotIndex, lockedCityName }) {
       {/* Always-visible badges */}
       <div className="flex flex-wrap gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
-          <Clock className="h-3.5 w-3.5" /> {slot?.name || 'No slot'} ×{slot?.multiplier ?? 1}
+          <Clock className="h-3.5 w-3.5" /> {f.night ? `Night rate ×${m.night}` : `${slot?.name || 'No slot'} ×${slot?.multiplier ?? 1}`}
         </span>
         <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
           <CloudRain className="h-3.5 w-3.5" /> {premiumLabel} ×{premiumValue}
         </span>
+        {m.demand > 1 && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+            {demandTier === 'massive' ? 'Very busy area' : 'Busy area'} ×{m.demand}
+          </span>
+        )}
+        {m.capped && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">
+            Capped at ×{m.combined}
+          </span>
+        )}
       </div>
 
       {/* Route selection */}
@@ -147,6 +162,15 @@ export function Simulator({ config, activeSlotIndex, lockedCityName }) {
             <select value={drop} onChange={(e) => selectDrop(e.target.value)}
               className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none">
               {locNames.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label className="block col-span-2">
+            <span className="block text-xs font-medium text-gray-600 mb-1">Demand at pickup</span>
+            <select value={demandTier} onChange={(e) => setDemandTier(e.target.value)}
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none">
+              <option value="normal">Normal</option>
+              <option value="busy">Busy area (×{dm.busyMultiplier})</option>
+              <option value="massive">Very busy area (×{dm.massiveMultiplier})</option>
             </select>
           </label>
           <label className="block col-span-2">
@@ -219,7 +243,7 @@ export function Simulator({ config, activeSlotIndex, lockedCityName }) {
         {showCompare && (
           <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
             {VEHICLE_KEYS.map((k) => {
-              const cf = computeFare({ config, city, vehicleKey: k, pickup, drop, distance, slot })
+              const cf = computeFare({ config, city, vehicleKey: k, pickup, drop, distance, slot, surge })
               return (
                 <div key={k} className={`rounded-lg border p-3 ${k === vehicleKey ? 'border-orange-400 bg-orange-50/40' : 'border-gray-200'}`}>
                   <p className="text-sm font-semibold text-gray-800">{VEHICLE_META[k].label}</p>
