@@ -150,10 +150,16 @@ export default function PlanSignup({ onDone, onCancel }) {
       )}
 
       <Text style={styles.section}>Days</Text>
-      <View style={styles.chips}>
-        {WEEKDAYS.map((d, i) => (
-          <Chip key={d} label={d} active={days.includes(i)} onPress={() => toggleDay(i)} />
-        ))}
+      {/* Seven equal boxes in one row, so Sat never wraps on its own. */}
+      <View style={styles.dayRow}>
+        {WEEKDAYS.map((d, i) => {
+          const on = days.includes(i);
+          return (
+            <Pressable key={d} onPress={() => toggleDay(i)} style={[styles.day, on && styles.dayOn]} hitSlop={2}>
+              <Text style={[styles.dayText, on && styles.dayTextOn]}>{d.slice(0, 2)}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <Text style={styles.section}>Rider</Text>
@@ -236,6 +242,11 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   switchLabel: { ...type.bodyBold, color: colors.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  dayRow: { flexDirection: 'row', gap: 6 },
+  day: { flex: 1, height: 40, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dayOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  dayText: { ...type.caption, color: colors.text },
+  dayTextOn: { color: '#fff' },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md },
   stepBtn: { width: 36, height: 36, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   dateText: { ...type.bodyBold, color: colors.text },

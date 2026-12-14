@@ -51,15 +51,13 @@ function DriverTabBar({ active, onChange, locked }) {
 
 // Always-visible driver status strip: shows they're in driving mode + total
 // trips, with support and notifications reachable from the top-right anywhere.
-function DriverTopBar({ online, totalRides, unread, onNotifications, onSos, onSwitchToPassenger, switchLocked, onMonthly }) {
+function DriverTopBar({ online, unread, onNotifications, onSos, onSwitchToPassenger, switchLocked, onMonthly }) {
   return (
     <View style={styles.topbar}>
       <View style={styles.topbarLeft}>
         <View style={[styles.dot, { backgroundColor: online ? colors.success : colors.textFaint }]} />
-        <Text style={styles.topbarTitle}>Driving mode</Text>
-        {totalRides != null && (
-          <Text style={styles.topbarSub}>· {totalRides} trips</Text>
-        )}
+        {/* Short, so Monthly · Ride · SOS · bell still fit on a small phone. */}
+        <Text style={styles.topbarTitle} numberOfLines={1}>{online ? 'Online' : 'Offline'}</Text>
       </View>
       <View style={styles.topbarRight}>
         {onMonthly ? (
@@ -203,18 +201,21 @@ function OverlayHeader({ title, onBack }) {
 export default function DriverShell({ initialOnline, onSwitchToPassenger, onSignOut }) {
   const [tab, setTab] = useState('home');
   const [overlay, setOverlay] = useState(null); // 'notifications' | 'monthly' | null
-  const [totalRides, setTotalRides] = useState(null);
   const [unread, setUnread] = useState(0);
   const [vehicleType, setVehicleType] = useState(null);
   const [subscriptionDriver, setSubscriptionDriver] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
+  const [topupAsk, setTopupAsk] = useState(false); // open the top-up sheet on Earnings
   const flow = useDriverFlow(initialOnline);
+  const { refreshFee } = flow;
 
-  // Load the trip count, unread notifications, and vehicle type for the UI.
+  // Back on Drive (e.g. after topping up): reload the top-up balance.
   useEffect(() => {
-    userApi.getMyEarnings()
-      .then((r) => setTotalRides(r.data?.totalRides ?? 0))
-      .catch(() => {});
+    if (tab === 'home') refreshFee();
+  }, [tab, refreshFee]);
+
+  // Load unread notifications and vehicle type for the UI.
+  useEffect(() => {
     userApi.getNotifications(1)
       .then((r) => {
         // Prefer the server's total; page 1 alone undercounts past 30.
@@ -289,7 +290,6 @@ export default function DriverShell({ initialOnline, onSwitchToPassenger, onSign
       {tab !== 'support' && (
         <DriverTopBar
           online={flow.online}
-          totalRides={totalRides}
           unread={unread}
           onNotifications={openNotifications}
           onSos={() => setSosOpen(true)}
@@ -299,9 +299,9 @@ export default function DriverShell({ initialOnline, onSwitchToPassenger, onSign
         />
       )}
       <View style={styles.body}>
-        {tab === 'home' && <DriverHome flow={flow} vehicleType={vehicleType} subscriptionDriver={subscriptionDriver} onOpenDemand={() => setTab('demand')} />}
+        {tab === 'home' && <DriverHome flow={flow} vehicleType={vehicleType} subscriptionDriver={subscriptionDriver} onOpenDemand={() => setTab('demand')} onTopup={() => { setTopupAsk(true); setTab('earnings'); }} />}
         {tab === 'demand' && <DemandScreen coords={flow.coords} />}
-        {tab === 'earnings' && <DriverEarnings />}
+        {tab === 'earnings' && <DriverEarnings openTopup={topupAsk} onTopupOpened={() => setTopupAsk(false)} />}
         {tab === 'support' && <SupportScreen role="driver" onBack={() => setTab('home')} />}
         {tab === 'account' && (
           <ProfileScreen
@@ -341,10 +341,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
   },
-  topbarLeft: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  topbarLeft: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
   dot: { width: 9, height: 9, borderRadius: 5 },
   topbarTitle: { ...type.bodyBold, color: colors.text },
-  topbarSub: { ...type.caption, color: colors.textMuted },
   topbarRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   switchBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4,

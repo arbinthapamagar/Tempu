@@ -87,32 +87,49 @@ function RunCard({ leg }) {
           {run.placeName ? <Text style={styles.muted}>{run.placeName}</Text> : null}
         </View>
       </View>
-      <Text style={styles.route} numberOfLines={2}>{leg.from?.address || 'Pickup'}</Text>
-      <Ionicons name="arrow-down" size={14} color={colors.textFaint} style={{ marginVertical: 2 }} />
-      <Text style={styles.route} numberOfLines={2}>{leg.to?.address || 'Drop-off'}</Text>
+      <View style={styles.routeBox}>
+        <View style={styles.routeLine}>
+          <View style={[styles.dot, { backgroundColor: colors.success }]} />
+          <Text style={styles.route} numberOfLines={1}>{leg.from?.address || 'Pickup'}</Text>
+        </View>
+        <View style={styles.routeLine}>
+          <View style={[styles.dot, { backgroundColor: colors.text }]} />
+          <Text style={styles.route} numberOfLines={1}>{leg.to?.address || 'Drop-off'}</Text>
+        </View>
+      </View>
+      {/* Call · Pickup · Drop-off on one row. */}
       <View style={styles.actions}>
-        {run.riderPhone ? (
-          <Button size="sm" variant="secondary" label="Call rider" style={styles.actionBtn}
+        {run.riderPhone || bookerPhone ? (
+          <Button size="sm" variant="secondary" label="Call" style={styles.actionBtn}
             leftIcon={<Ionicons name="call" size={14} color={colors.text} />}
-            onPress={() => callNumber(run.riderPhone)} />
-        ) : null}
-        {bookerPhone ? (
-          <Button size="sm" variant="secondary" label={`Call ${run.booker?.name || 'booker'}`} style={styles.actionBtn}
-            leftIcon={<Ionicons name="call" size={14} color={colors.text} />}
-            onPress={() => callNumber(bookerPhone)} />
+            onPress={() => callWho(run, bookerPhone)} />
         ) : null}
         {hasCoords(leg.from) ? (
-          <Button size="sm" label="Navigate" style={styles.actionBtn}
+          <Button size="sm" label="Pickup" style={styles.actionBtn}
             leftIcon={<Ionicons name="navigate" size={14} color="#fff" />}
             onPress={() => openGoogleMaps({ to: leg.from, vehicle: 'tuktuk' })} />
         ) : null}
         {hasCoords(leg.to) ? (
-          <Button size="sm" variant="ghost" label="To drop-off" style={styles.actionBtn}
+          <Button size="sm" variant="secondary" label="Drop-off" style={styles.actionBtn}
+            leftIcon={<Ionicons name="flag-outline" size={14} color={colors.text} />}
             onPress={() => openGoogleMaps({ to: leg.to, vehicle: 'tuktuk' })} />
         ) : null}
       </View>
     </View>
   );
+}
+
+// One number: call it. Rider and booker both: ask which.
+function callWho(run, bookerPhone) {
+  if (run.riderPhone && bookerPhone) {
+    Alert.alert('Call who?', undefined, [
+      { text: run.riderName || 'Rider', onPress: () => callNumber(run.riderPhone) },
+      { text: run.booker?.name || 'Booker', onPress: () => callNumber(bookerPhone) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  } else {
+    callNumber(run.riderPhone || bookerPhone);
+  }
 }
 
 function ReasonModal({ visible, dayWord, onClose, onPick }) {
@@ -224,15 +241,6 @@ function RidesPart() {
           <Text style={[styles.muted, { marginTop: 4 }]}>Backup drivers are covering your monthly rides.</Text>
           <Button label="I'm back - take my rides" onPress={comeBack} disabled={busy} style={{ marginTop: spacing.md }} />
         </View>
-      ) : data ? (
-        <Button
-          variant="danger"
-          label={`I can't drive ${dayWord}`}
-          leftIcon={<Ionicons name="bandage-outline" size={16} color={colors.danger} />}
-          onPress={() => setReasonOpen(true)}
-          disabled={busy}
-          style={{ marginTop: spacing.md }}
-        />
       ) : null}
 
       {result ? (
@@ -260,6 +268,13 @@ function RidesPart() {
         <Text style={[styles.muted, styles.empty]}>No monthly rides {dayWord}.</Text>
       ) : !data?.off ? (
         legs.map((l) => <RunCard key={l.key} leg={l} />)
+      ) : null}
+
+      {data && !data.off ? (
+        <Pressable onPress={() => setReasonOpen(true)} disabled={busy} style={styles.offLink} hitSlop={6}>
+          <Ionicons name="bandage-outline" size={15} color={colors.textMuted} />
+          <Text style={styles.offLinkText}>Can't drive {dayWord}? A backup takes your rides</Text>
+        </Pressable>
       ) : null}
 
       {busy ? <ActivityIndicator style={{ marginTop: spacing.md }} color={colors.text} /> : null}
@@ -642,7 +657,12 @@ const styles = StyleSheet.create({
   segTextActive: { color: colors.text },
 
   runTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  runTime: { fontFamily: fonts.monoSemibold, fontSize: 18, color: colors.text },
+  runTime: { ...type.h2, color: colors.text },
+  routeBox: { gap: 6, marginTop: spacing.sm },
+  routeLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  offLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: spacing.lg, paddingVertical: spacing.md },
+  offLinkText: { ...type.small, color: colors.textMuted, textDecorationLine: 'underline' },
   legLabel: { ...type.caption, color: colors.textMuted },
   coverBadge: {
     marginLeft: 'auto', paddingHorizontal: 8, paddingVertical: 3,
@@ -655,9 +675,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   riderName: { ...type.bodyBold, color: colors.text },
-  route: { ...type.small, color: colors.text },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  actionBtn: { paddingHorizontal: spacing.md },
+  route: { ...type.small, color: colors.text, flex: 1 },
+  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  actionBtn: { flex: 1, paddingHorizontal: spacing.sm },
   resultLine: { ...type.body, color: colors.text, marginTop: 6 },
 
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },

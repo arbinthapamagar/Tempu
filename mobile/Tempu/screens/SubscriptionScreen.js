@@ -198,7 +198,10 @@ export default function SubscriptionScreen({ onBack, initialTab = 'active', hide
   );
 }
 
+// One plan as a compact card: the essentials up top, the rest behind
+// "Show details".
 function ActiveSubscription({ sub, onPause, onResume, onCancel }) {
+  const [open, setOpen] = useState(false);
   const labels = routeLabels(sub);
   const isOld = sub.plan === 'parent';
   const primary = sub.primaryDriver;
@@ -207,128 +210,84 @@ function ActiveSubscription({ sub, onPause, onResume, onCancel }) {
   const today = todayLine(sub);
   const riderName = sub.riderName || sub.childName;
   const phone = primary?.userId?.phone;
+  const paused = sub.status === 'paused';
 
   return (
-    <View>
-      <View style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <View style={styles.heroPlanPill}>
-            <Text style={styles.heroPlanPillText}>Monthly Tempu</Text>
-          </View>
-          <View style={styles.heroStatus}>
-            <View style={styles.heroStatusDot} />
-            <Text style={styles.heroStatusText}>{sub.status}</Text>
-          </View>
-        </View>
-        <Text style={styles.heroTitle}>{planTitle(sub)}</Text>
-        <Text style={styles.heroTagline}>{labels.from} {'->'} {labels.to}</Text>
-        <Text style={styles.heroPrice}>
-          Rs {sub.monthlyPrice?.toLocaleString()} <Text style={styles.heroPer}>/ month</Text>
-        </Text>
-        <View style={styles.heroRenewsPill}>
-          <Text style={styles.heroRenews}>Active until {formatDate(sub.endDate)}</Text>
+    <View style={styles.planBox}>
+      <View style={styles.boxTop}>
+        <Text style={styles.boxTitle} numberOfLines={1}>{planTitle(sub)}</Text>
+        <View style={[styles.statusPill, paused && styles.statusPillPaused]}>
+          <Text style={[styles.statusText, paused && styles.statusTextPaused]}>{sub.status}</Text>
         </View>
       </View>
+      <Text style={styles.boxRoute} numberOfLines={2}>{labels.from} → {labels.to}</Text>
+      <Text style={styles.boxTimes}>
+        {sub.pickupTime ? timeLabel(sub.pickupTime) : '-'}
+        {sub.dropoffTime ? `, back ${timeLabel(sub.dropoffTime)}` : ', one way'} · {daysLabel(sub.days)}
+      </Text>
 
       {!!today && (
         <View style={styles.todayCard}>
-          <Ionicons name="today-outline" size={18} color={colors.primary} />
+          <Ionicons name="today-outline" size={16} color={colors.primary} />
           <Text style={styles.todayText}>{today}</Text>
         </View>
       )}
 
-      <Text style={styles.sectionTitle}>Schedule</Text>
-      <View style={styles.card}>
-        <Row label={labels.from} value={sub.pickup?.address} />
-        <Row label={labels.to} value={sub.dropoff?.address} />
-        <Row label="Going" value={sub.pickupTime ? timeLabel(sub.pickupTime) : '-'} />
-        <Row label="Return" value={sub.dropoffTime ? timeLabel(sub.dropoffTime) : 'One way'} />
-        <Row label="Days" value={daysLabel(sub.days)} last />
-      </View>
-
-      {(riderName || sub.schoolName) && (
-        <>
-          <Text style={styles.sectionTitle}>{isOld || sub.purpose === 'school' ? 'Student' : 'Rider'}</Text>
-          <View style={styles.card}>
-            {!!riderName && <Row label="Name" value={riderName} />}
-            {!!sub.riderPhone && <Row label="Phone" value={sub.riderPhone} />}
-            {sub.childAge != null && <Row label="Age" value={`${sub.childAge} yrs`} />}
-            {!!sub.schoolName && <Row label="School" value={sub.schoolName} />}
-            <View style={styles.rowEnd} />
-          </View>
-        </>
-      )}
-
-      <Text style={styles.sectionTitle}>Driver</Text>
-      <View style={styles.card}>
-        {primary ? (
-          <View style={styles.driverRow}>
-            <View style={{ flex: 1 }}>
+      <View style={styles.driverRow}>
+        <Ionicons name={primary ? 'person-circle-outline' : 'time-outline'} size={22} color={colors.textMuted} />
+        <View style={{ flex: 1 }}>
+          {primary ? (
+            <>
               <Text style={styles.driverName}>{driverName(primary)}</Text>
-              <Text style={styles.driverMeta}>
-                {[primary.vehiclePlate, [primary.vehicleColor, primary.vehicleModel].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
+              <Text style={styles.driverMeta} numberOfLines={1}>
+                {[primary.vehiclePlate, primary.rating != null ? `★ ${Number(primary.rating).toFixed(1)}` : null].filter(Boolean).join(' · ')}
               </Text>
-              {primary.rating != null && (
-                <Text style={styles.driverMeta}>
-                  Rating {Number(primary.rating).toFixed(1)}{primary.totalRides != null ? ` · ${primary.totalRides} rides` : ''}
-                </Text>
-              )}
-            </View>
-            {!!phone && (
-              <Pressable style={styles.callBtn} onPress={() => Linking.openURL(`tel:${phone}`)} hitSlop={6}>
-                <Ionicons name="call" size={18} color="#fff" />
-              </Pressable>
-            )}
-          </View>
-        ) : (
-          <View style={styles.driverRow}>
-            <Ionicons name="time-outline" size={18} color={colors.textMuted} />
-            <Text style={[styles.driverMeta, { flex: 1 }]}>Finding your Tempu driver - we'll notify you</Text>
-          </View>
-        )}
-        {backups.length > 0 && (
-          <View style={styles.backupWrap}>
-            <Text style={styles.rowLabel}>Backup drivers</Text>
-            <Text style={styles.backupNames}>{backups.map(driverName).join(', ')}</Text>
-          </View>
+            </>
+          ) : (
+            <Text style={styles.driverMeta}>Finding your Tempu driver. We'll let you know.</Text>
+          )}
+        </View>
+        {!!phone && (
+          <Pressable style={styles.callBtn} onPress={() => Linking.openURL(`tel:${phone}`)} hitSlop={6}>
+            <Ionicons name="call" size={16} color="#fff" />
+          </Pressable>
         )}
       </View>
 
-      {covers.length > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>Upcoming changes</Text>
-          <View style={styles.card}>
-            {covers.map((c, i) => (
-              <Row
-                key={`${c.date}-${i}`}
-                label={formatDate(c.date)}
-                value={c.covered ? 'Backup driver covering' : 'Finding a cover driver'}
-                last={i === covers.length - 1}
-              />
-            ))}
-          </View>
-        </>
-      )}
-
-      <Text style={styles.sectionTitle}>Billing</Text>
-      <View style={styles.card}>
-        <Row label="Started" value={formatDate(sub.startDate)} />
-        <Row label="Ends" value={formatDate(sub.endDate)} />
-        <Row label="Missed days" value={String(sub.missedDays?.length ?? 0)} last />
+      <View style={styles.boxFoot}>
+        <Text style={styles.boxPrice}>
+          Rs {sub.monthlyPrice?.toLocaleString()}<Text style={styles.boxPer}> /month · until {formatDate(sub.endDate)}</Text>
+        </Text>
+        <Pressable onPress={() => setOpen((o) => !o)} hitSlop={8} style={styles.moreBtn}>
+          <Text style={styles.moreText}>{open ? 'Hide' : 'Details'}</Text>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.primary} />
+        </Pressable>
       </View>
 
-      {sub.status === 'paused' ? (
-        <Pressable style={styles.pauseBtn} onPress={onResume}>
-          <Text style={styles.pauseBtnText}>Resume subscription</Text>
-        </Pressable>
-      ) : (
-        <Pressable style={styles.pauseBtn} onPress={onPause}>
-          <Text style={styles.pauseBtnText}>Pause subscription</Text>
-        </Pressable>
+      {open && (
+        <View style={styles.details}>
+          <Row label={labels.from} value={sub.pickup?.address} />
+          <Row label={labels.to} value={sub.dropoff?.address} />
+          {!!riderName && <Row label={isOld || sub.purpose === 'school' ? 'Student' : 'Rider'} value={riderName} />}
+          {!!sub.riderPhone && <Row label="Rider phone" value={sub.riderPhone} />}
+          {!!sub.schoolName && <Row label="School" value={sub.schoolName} />}
+          <Row label="Backups" value={backups.length ? backups.map(driverName).join(', ') : 'None yet'} />
+          {covers.map((c, i) => (
+            <Row key={`${c.date}-${i}`} label={formatDate(c.date)} value={c.covered ? 'Backup driver covering' : 'Finding a cover driver'} />
+          ))}
+          <Row label="Started" value={formatDate(sub.startDate)} />
+          <Row label="Missed days" value={String(sub.missedDays?.length ?? 0)} last />
+
+          <View style={styles.actionRow}>
+            <Pressable style={styles.pauseBtn} onPress={paused ? onResume : onPause}>
+              <Text style={styles.pauseBtnText}>{paused ? 'Resume' : 'Pause'}</Text>
+            </Pressable>
+            <Pressable style={styles.cancelBtn} onPress={onCancel}>
+              <Text style={styles.cancelBtnText}>Cancel plan</Text>
+            </Pressable>
+          </View>
+        </View>
       )}
-      <Pressable style={styles.cancelBtn} onPress={onCancel}>
-        <Text style={styles.cancelBtnText}>Cancel plan</Text>
-      </Pressable>
     </View>
   );
 }
@@ -408,14 +367,30 @@ const styles = StyleSheet.create({
 
   sectionTitle: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.md },
   card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, overflow: 'hidden' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.divider },
   rowLast: { borderBottomWidth: 0 },
   rowLabel: { ...type.small, color: colors.textMuted },
-  rowValue: { ...type.bodyBold, color: colors.text, maxWidth: '60%', textTransform: 'capitalize' },
+  rowValue: { ...type.bodyBold, color: colors.text, flexShrink: 1, textAlign: 'right' },
 
-  pauseBtn: { marginTop: spacing.xxl, paddingVertical: spacing.lg, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, alignItems: 'center' },
+  planBox: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
+  boxTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  boxTitle: { ...type.h2, color: colors.text, flex: 1 },
+  statusPill: { paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(21,128,61,0.10)' },
+  statusPillPaused: { backgroundColor: colors.surfaceMuted },
+  statusText: { ...type.micro, color: colors.success, textTransform: 'capitalize' },
+  statusTextPaused: { color: colors.textMuted },
+  boxRoute: { ...type.bodyBold, color: colors.text },
+  boxTimes: { ...type.small, color: colors.textMuted },
+  boxFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.divider },
+  boxPrice: { ...type.bodyBold, color: colors.text, flex: 1 },
+  boxPer: { ...type.small, color: colors.textMuted },
+  moreBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  moreText: { ...type.caption, color: colors.primary },
+  details: { marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, borderTopWidth: 1, borderTopColor: colors.divider },
+  actionRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.lg },
+  pauseBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, alignItems: 'center' },
   pauseBtnText: { ...type.bodyBold, color: colors.text },
-  cancelBtn: { marginTop: spacing.md, paddingVertical: spacing.lg, borderRadius: 12, backgroundColor: colors.dangerSoft, alignItems: 'center' },
+  cancelBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: 12, backgroundColor: colors.dangerSoft, alignItems: 'center' },
   cancelBtnText: { ...type.bodyBold, color: colors.danger },
 
   planCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.xl, marginBottom: spacing.lg },
@@ -426,14 +401,14 @@ const styles = StyleSheet.create({
   planPrice: { color: colors.text, fontSize: 30, fontFamily: type.display.fontFamily, marginTop: spacing.md, letterSpacing: -0.5 },
   planPer: { ...type.caption, color: colors.textMuted, marginTop: spacing.md },
 
-  subGap: { marginTop: spacing.xxl, paddingTop: spacing.xxl, borderTopWidth: 1, borderTopColor: colors.divider },
-  todayCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.lg, borderRadius: radius.md, backgroundColor: colors.primarySoft },
-  todayText: { ...type.bodyBold, color: colors.text, flex: 1 },
+  subGap: { marginTop: spacing.md },
+  todayCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderRadius: radius.md, backgroundColor: colors.primarySoft },
+  todayText: { ...type.small, color: colors.text, flex: 1 },
   rowEnd: { marginTop: -1, height: 1, backgroundColor: colors.surface },
-  driverRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
+  driverRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   driverName: { ...type.bodyBold, color: colors.text },
   driverMeta: { ...type.small, color: colors.textMuted, marginTop: 2 },
-  callBtn: { width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' },
+  callBtn: { width: 34, height: 34, borderRadius: radius.pill, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' },
   backupWrap: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.divider },
   backupNames: { ...type.bodyBold, color: colors.text, marginTop: 2 },
   featureList: { marginTop: spacing.lg, gap: spacing.md },
