@@ -29,11 +29,11 @@ export default function TabBar({ active, onChange, isDriver = false }) {
       {tabs.map((t) => {
         const isActive = t.id === active;
         const Icon = t.Icon;
-        const color = isActive ? colors.primary : colors.textMuted;
+        const color = isActive ? colors.primary : colors.textFaint;
         return (
           <Pressable
             key={t.id}
-            style={[styles.item, isActive && styles.itemActive]}
+            style={styles.item}
             onPress={() => onChange(t.id)}
             hitSlop={6}
           >
@@ -56,31 +56,25 @@ export default function TabBar({ active, onChange, isDriver = false }) {
 }
 
 const styles = StyleSheet.create({
+  // Clean white bar with a top hairline.
   wrap: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 10,
-    paddingBottom: 18,
+    paddingTop: 8,
+    paddingBottom: 14,
     paddingHorizontal: 4,
   },
   item: {
     flex: 1,
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  // Active tab sits in a soft orange-tinted pill, echoing the mockup nav.
-  itemActive: {
-    backgroundColor: colors.primarySoft,
+    gap: 4,
+    paddingVertical: 4,
   },
   iconBox: {
-    width: 22,
-    height: 22,
+    width: 24,
+    height: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },

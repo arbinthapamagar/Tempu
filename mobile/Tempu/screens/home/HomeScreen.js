@@ -20,6 +20,7 @@ import Map from './Map';
 import OptionsSheet from './OptionsSheet';
 import SearchSheet from './SearchSheet';
 import useRideFlow, { VEHICLE_TYPES } from './useRideFlow';
+import { fromMapPoint } from '../../utils/placeCoords';
 import useBackHandler from '../../utils/useBackHandler';
 import { useAuth } from '../../context/AuthContext';
 import { fonts } from '../../theme/type';
@@ -93,36 +94,43 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
   };
 
   const [mapTarget, setMapTarget] = useState('dest');
+  // Step the map pick returns to: 'search', or 'options' when changing a place there.
+  const [mapReturn, setMapReturn] = useState('search');
+  const [searchField, setSearchField] = useState('dest');
 
   // Hardware back retraces the booking flow (bidding → options → search → home).
   // Deliberately excludes 'active': backing out of a live trip should be a
   // conscious tap on the sheet, not a stray back press.
   useBackHandler(() => {
     if (step === 'home' || step === 'active') return false;
+    if (step === 'map-pick') { setStep(mapReturn); return true; }
     goBack();
     return true;
   });
 
+  // No price here: the offer starts at the route's fair price once quoted.
   const goToOptions = (dest, coords = null) => {
-    setDestination(dest); // drops coords if the address changed
-    if (coords) setDestCoords(coords);
-    const rickshaw = VEHICLE_TYPES.find((v) => v.id === 'tuktuk');
-    if (rickshaw) {
-      setVehicleId('tuktuk');
-      setOfferedPrice(String(rickshaw.baseFare));
-    }
+    setDestination(dest, coords || undefined); // no coords → resolved on options
+    setVehicleId('tuktuk');
+    setOfferedPrice('');
     setStep('options');
   };
 
   const openMapFor = (target) => {
     setMapTarget(target);
+    setMapReturn(step === 'options' ? 'options' : 'search');
     setStep('map-pick');
+  };
+
+  const openSearchFor = (field) => {
+    setSearchField(field);
+    setStep('search');
   };
 
   if (step === 'home') {
     return (
       <HomeView
-        onTapSearch={() => setStep('search')}
+        onTapSearch={() => openSearchFor('dest')}
         onPickSaved={goToOptions}
         onSubscribe={onOpenSubscription}
         onAddPlace={onAddPlace}
@@ -190,20 +198,26 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
             onSubmit={() => destination.trim() && goToOptions(destination)}
             onPickPickupOnMap={() => openMapFor('pickup')}
             onPickDestOnMap={() => openMapFor('dest')}
+            initialField={searchField}
           />
         )}
 
         <MapPicker
           visible={step === 'map-pick'}
           title={mapTarget === 'pickup' ? 'Pickup' : 'Drop-off'}
-          onCancel={() => setStep('search')}
+          initialCoords={mapTarget === 'pickup' ? pickupCoords : destCoords}
+          nearCoords={mapTarget === 'dest' ? pickupCoords : null}
+          onCancel={() => setStep(mapReturn)}
           onConfirm={({ address, coords }) => {
+            const c = fromMapPoint(coords); // picker gives {latitude, longitude}
             if (mapTarget === 'pickup') {
-              setPickup(address);
-              setPickupCoords(coords);
-              setStep('search');
+              setPickup(address, c);
+              setStep(mapReturn);
+            } else if (mapReturn === 'options') {
+              setDestination(address, c);
+              setStep('options');
             } else {
-              goToOptions(address, coords);
+              goToOptions(address, c);
             }
           }}
         />
@@ -218,6 +232,17 @@ export default function HomeScreen({ onOpenSubscription, onAddPlace, onStepChang
             <OptionsSheet
               pickup={pickup}
               destination={destination}
+              pickupCoords={pickupCoords}
+              destCoords={destCoords}
+              quotes={flow.quotes}
+              fareErrors={flow.fareErrors}
+              faresLoading={flow.faresLoading}
+              placeMissing={flow.placeMissing}
+              resolvingPlaces={flow.resolvingPlaces}
+              onMapPickup={() => openMapFor('pickup')}
+              onMapDest={() => openMapFor('dest')}
+              onSearchPickup={() => openSearchFor('pickup')}
+              onSearchDest={() => openSearchFor('dest')}
               vehicleId={vehicleId}
               setVehicleId={setVehicleId}
               offeredPrice={offeredPrice}
@@ -276,8 +301,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     // Sits under the app's top bar already; 56 pushed it onto the sheet edge.
     top: 16,
-    left: 18,
-    right: 18,
+    left: 20,
+    right: 20,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -301,13 +326,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   errorBanner: {
-    marginHorizontal: 16,
+    marginHorizontal: 20,
     marginBottom: 8,
     backgroundColor: colors.dangerSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.danger,
+    borderRadius: 14,
+    padding: 14,
   },
   errorBannerText: { color: colors.danger, fontSize: 13, fontFamily: fonts.body },
 });

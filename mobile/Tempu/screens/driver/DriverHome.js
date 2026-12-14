@@ -45,7 +45,7 @@ export function quickOffers(offered) {
 }
 
 // A single ride request card: tap a price to send the bid right away.
-function RequestCard({ trip, alreadyBid, onBid, onQuickBid, feeInfo, onTopup }) {
+export function RequestCard({ trip, alreadyBid, onBid, onQuickBid, feeInfo, onTopup }) {
   const [sending, setSending] = useState(null);
   const [sent, setSent] = useState(null);
   const offers = quickOffers(trip.offeredPrice);
@@ -194,7 +194,7 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid, feeInfo, onTopup }) 
 }
 
 // Bid entry modal
-function BidModal({ trip, onClose, onSubmit, feeInfo }) {
+export function BidModal({ trip, onClose, onSubmit, feeInfo }) {
   const [amount, setAmount] = useState(String(trip?.offeredPrice ?? ''));
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -745,27 +745,27 @@ export default function DriverHome({ flow, vehicleType, subscriptionDriver, onOp
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceMuted },
+  root: { flex: 1, backgroundColor: colors.background },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.lg,
     backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
   },
   // Greeting left, Online switch right — centring it left a dead gap on the left.
   headerCenter: { alignItems: 'flex-start', gap: 4 },
-  hi: { ...type.bodyBold, color: colors.text },
+  hi: { ...type.h3, fontSize: 17, color: colors.text },
   vehiclePill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: colors.primarySoft, borderRadius: 6,
+    backgroundColor: colors.primarySoft, borderRadius: radius.pill,
     paddingHorizontal: 10, paddingVertical: 3,
   },
-  vehicleText: { ...type.caption, color: colors.primary, fontFamily: fonts.bodyBold, textTransform: 'capitalize' },
+  vehicleText: { ...type.caption, color: colors.primaryDark, fontFamily: fonts.bodyBold, textTransform: 'capitalize' },
   brand: { ...type.h2, color: colors.text },
   headerToggle: {
     position: 'absolute', right: spacing.xl, top: 0, bottom: 0,
@@ -805,7 +805,7 @@ const styles = StyleSheet.create({
   },
 
   list: { padding: spacing.xl, paddingBottom: spacing.xxl },
-  sectionTitle: { ...type.bodyBold, color: colors.text, marginBottom: spacing.md },
+  sectionTitle: { ...type.eyebrow, color: colors.textMuted, marginBottom: spacing.md },
   error: { color: colors.danger, marginBottom: spacing.md },
 
   emptyScroll: { flexGrow: 1 },
@@ -817,16 +817,16 @@ const styles = StyleSheet.create({
 
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.lg,
+    padding: spacing.lg + 2,
     marginBottom: spacing.md,
     ...shadow.card,
   },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rider: { ...type.bodyBold, color: colors.text },
-  offered: { ...type.h3, color: colors.primary },
+  offered: { ...type.h2, fontSize: 20, color: colors.primary },
   route: { marginTop: spacing.md },
   routeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   routeLine: { width: 1, height: 14, backgroundColor: colors.border, marginLeft: 4 },
@@ -846,25 +846,26 @@ const styles = StyleSheet.create({
   bidPlacedText: { ...type.caption, color: colors.primary, fontFamily: fonts.bodyBold },
 
   // Bid modal
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(26,23,20,0.4)' },
   sheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     padding: spacing.xl,
     paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
   sheetTitle: { ...type.h2, color: colors.text },
   sheetSub: { ...type.body, color: colors.textMuted },
-  sheetHint: { ...type.caption, color: colors.primary },
+  sheetHint: { ...type.caption, color: colors.primaryDark },
   amountRow: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg,
+    backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
   },
   npr: { ...type.bodyBold, color: colors.textMuted },
-  amountInput: { flex: 1, minWidth: 0, ...type.h2, color: colors.text, paddingVertical: spacing.md },
+  amountInput: { flex: 1, minWidth: 0, ...type.h2, color: colors.primary, paddingVertical: spacing.md },
   msgInput: {
     borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg,
     paddingHorizontal: spacing.lg, paddingVertical: spacing.md, ...type.body, color: colors.text,
@@ -875,18 +876,18 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg },
   statusPill: {
     alignSelf: 'flex-start', backgroundColor: colors.primarySoft,
-    paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: 6,
+    paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill,
   },
   autoNote: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
   watchBanner: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    backgroundColor: colors.warnSoft, borderRadius: radius.md,
+    backgroundColor: colors.warnSoft, borderRadius: radius.lg,
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, marginBottom: spacing.md,
   },
   watchBannerText: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text },
   navBtn: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1,
     borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.md,
   },
   navBtnTitle: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text },
@@ -896,7 +897,7 @@ const styles = StyleSheet.create({
   statusPillText: { ...type.caption, color: colors.primaryDark, fontFamily: fonts.bodyBold, letterSpacing: 0.5 },
   riderCard: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1,
     borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.md,
   },
   riderAvatar: {
@@ -906,7 +907,7 @@ const styles = StyleSheet.create({
   riderInitial: { ...type.h3, color: colors.primaryDark },
   acceptPrice: {
     marginTop: spacing.md,
-    paddingVertical: 12,
+    paddingVertical: 13,
     borderRadius: radius.lg,
     backgroundColor: colors.primary,
     alignItems: 'center',
@@ -917,12 +918,13 @@ const styles = StyleSheet.create({
   offerChip: {
     flex: 1,
     paddingVertical: 10,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.text,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     alignItems: 'center',
   },
-  offerChipOn: { backgroundColor: colors.text },
+  offerChipOn: { backgroundColor: colors.surfaceDark, borderColor: colors.surfaceDark },
   offerChipText: { ...type.bodyBold, color: colors.text },
   offerChipSub: { ...type.caption, fontSize: 11, color: colors.textMuted },
   perKmText: { ...type.caption, color: colors.textMuted },
@@ -932,8 +934,8 @@ const styles = StyleSheet.create({
   topupCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     alignSelf: 'stretch', marginBottom: spacing.md,
-    padding: 14, borderRadius: 14,
-    backgroundColor: '#fdecec',
+    padding: spacing.lg, borderRadius: radius.xl,
+    backgroundColor: colors.dangerSoft,
   },
   earnPerKm: { ...type.caption, fontFamily: fonts.bodyBold, color: colors.text },
   distRow: {
@@ -946,7 +948,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(0,0,0,0.04)',
+    backgroundColor: colors.surfaceMuted,
   },
   distValue: { ...type.bodyBold, color: colors.text },
   distLabel: { ...type.caption, fontSize: 11, color: colors.textMuted },
@@ -954,8 +956,8 @@ const styles = StyleSheet.create({
   blockCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     alignSelf: 'stretch',
-    padding: 14, borderRadius: 14,
-    backgroundColor: '#fdecec',
+    padding: spacing.lg, borderRadius: radius.xl,
+    backgroundColor: colors.dangerSoft,
   },
   blockTitle: { ...type.bodyBold, color: colors.danger },
   blockSub: { ...type.caption, color: colors.text, marginTop: 2 },
@@ -969,10 +971,10 @@ const styles = StyleSheet.create({
   payNote: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text, marginTop: 2 },
   payNoteWallet: { color: colors.success },
   callBtn: {
-    width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primary,
+    width: 40, height: 40, borderRadius: 20, backgroundColor: colors.success,
     alignItems: 'center', justifyContent: 'center',
   },
   doneBox: { alignItems: 'center', marginTop: spacing.xl, gap: spacing.xs },
-  doneTitle: { ...type.h2, color: colors.text, marginTop: spacing.sm },
+  doneTitle: { ...type.h1, color: colors.primary, marginTop: spacing.sm },
   doneSub: { ...type.body, color: colors.textMuted, textAlign: 'center' },
 });

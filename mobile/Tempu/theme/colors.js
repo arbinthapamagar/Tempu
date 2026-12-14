@@ -1,63 +1,64 @@
 import { resolveScheme } from './themeStore';
 
-// Simple, flat, "human-made" - neutral white/paper with near-black ink text and
-// a calm ink accent (matches the redesigned admin: no bright brand orange, no
-// navy-tinted greys). Semantic colours (danger/warn/success) are kept.
-// UBER-STYLE LIGHT theme. Single active app theme (dark mode toggle disabled -
-// see themeStore.resolveScheme). White backgrounds, near-black text, BLACK
-// buttons/CTAs (white text on them), light-grey fills. Monochrome - NO orange.
+// Warm charcoal + Tempu orange. Cream page, white cards, warm charcoal text.
+// Orange is kept for the one thing to tap (main buttons, active tab/chip) and
+// for money (prices, key numbers). Everything else stays charcoal and calm.
+// Semantic colours (danger/warn/success) are kept.
 const lightColors = {
-  primary: '#000000',       // pure black - buttons / CTAs / active accents
-  primaryDark: '#1c1b1b',   // pressed states
-  primarySoft: '#eeeeee',   // surface-container - chips, active rows, icon bubbles
+  primary: '#F26522',       // Tempu orange - main buttons / CTAs / prices / active
+  primaryDark: '#D9541A',   // pressed states
+  primarySoft: '#FFF1E8',   // selected chips, highlight cards, icon bubbles
 
-  bg: '#f9f9f9',            // page background (surface)
-  background: '#f9f9f9',
-  surface: '#ffffff',       // cards (surface-container-lowest)
-  surfaceMuted: '#f3f3f4',  // inputs / muted fills (surface-container-low)
-  surfaceDark: '#000000',
+  bg: '#FBF8F4',            // cream page background
+  background: '#FBF8F4',
+  surface: '#FFFFFF',       // cards
+  surfaceMuted: '#F4EFE9',  // inputs / muted fills
+  surfaceDark: '#1A1714',   // charcoal hero / headers
 
-  text: '#1a1c1c',          // on-background near-black
-  textMuted: '#5d5e60',     // secondary
-  textFaint: '#747878',     // outline
+  text: '#1A1714',          // warm charcoal
+  textMuted: '#6B625A',
+  textFaint: '#9A9088',
 
-  border: '#e2e2e2',        // surface-container-highest - hairline borders
-  divider: '#eeeeee',
+  border: '#ECE5DD',        // hairline borders
+  divider: '#F1EBE4',
 
-  danger: '#ba1a1a',
-  dangerSoft: '#ffdad6',
-  warn: '#b45309',
-  warnSoft: '#fdf0e3',
-  success: '#15803d',
-  accent: '#000000',
-  orange: '#000000',        // monochrome → black (kept token name for compatibility)
+  danger: '#BA1A1A',
+  dangerSoft: '#FFDAD6',
+  warn: '#B45309',
+  warnSoft: '#FDF0E3',
+  success: '#15803D',       // online state, call buttons
+  successSoft: '#E8F4EC',
+  accent: '#F26522',
+  orange: '#F26522',
 };
 
+// Dark: charcoal backgrounds, same orange. Off by default (see themeStore).
 const darkColors = {
-  primary: '#fb7a3c',
-  primaryDark: '#ea580c',
-  primarySoft: '#3a2618',
+  primary: '#F26522',
+  primaryDark: '#D9541A',
+  primarySoft: '#3A2618',
 
-  bg: '#1a1714',
-  background: '#1a1714',
-  surface: '#241f1a',
-  surfaceMuted: '#2e2823',
-  surfaceDark: '#0f0d0b',
+  bg: '#121110',
+  background: '#121110',
+  surface: '#1C1A18',
+  surfaceMuted: '#26221F',
+  surfaceDark: '#0B0A09',
 
-  text: '#f3ece1',
-  textMuted: '#b3a899',
-  textFaint: '#8a8073',
+  text: '#F3ECE1',
+  textMuted: '#B3A899',
+  textFaint: '#8A8073',
 
-  border: '#3a342d',
-  divider: '#2e2823',
+  border: '#332E29',
+  divider: '#26221F',
 
-  danger: '#f87171',
-  dangerSoft: '#3a1f1f',
-  warn: '#fbbf24',
-  warnSoft: '#39290f',
-  success: '#4ade80',
-  accent: '#fb7a3c',
-  orange: '#fb7a3c',        // brand orange - used for the user's own reply bubble
+  danger: '#F87171',
+  dangerSoft: '#3A1F1F',
+  warn: '#FBBF24',
+  warnSoft: '#39290F',
+  success: '#4ADE80',
+  successSoft: '#16301F',
+  accent: '#F26522',
+  orange: '#F26522',
 };
 
 export const themeScheme = resolveScheme(); // 'light' | 'dark', resolved at load

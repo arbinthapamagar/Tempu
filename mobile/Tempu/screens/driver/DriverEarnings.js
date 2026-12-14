@@ -29,7 +29,7 @@ function money(n) {
 const MIN_WITHDRAWAL = 100;
 
 const BID_STATUS_COLOR = {
-  accepted: colors.primary,
+  accepted: colors.success,
   pending: colors.warn,
   rejected: colors.danger,
   expired: colors.textFaint,
@@ -37,8 +37,8 @@ const BID_STATUS_COLOR = {
 
 const WITHDRAWAL_STATUS_COLOR = {
   pending: colors.warn,
-  approved: colors.primary,
-  paid: colors.success || colors.primary,
+  approved: colors.success,
+  paid: colors.success,
   rejected: colors.danger,
 };
 
@@ -585,36 +585,38 @@ function EarningsChart({ series }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceMuted },
+  root: { flex: 1, backgroundColor: colors.background },
   center: { alignItems: 'center', justifyContent: 'center' },
   // The driver top bar above already covers the status bar inset.
   content: { padding: spacing.xl, paddingTop: spacing.lg, paddingBottom: spacing.xxl },
   title: { ...type.h1, color: colors.text, marginBottom: spacing.lg },
 
+  // Charcoal hero, total in orange.
   heroCard: {
-    backgroundColor: colors.primary, borderRadius: radius.xl, padding: spacing.xl,
+    backgroundColor: colors.surfaceDark, borderRadius: radius.xl, padding: spacing.xl,
+    paddingVertical: spacing.xxl,
     ...shadow.card,
   },
-  heroLabel: { ...type.caption, color: 'rgba(255,255,255,0.8)' },
-  heroValue: { ...type.h1, color: '#fff', marginTop: 4 },
+  heroLabel: { ...type.eyebrow, color: 'rgba(255,255,255,0.65)' },
+  heroValue: { ...type.display, fontSize: 34, color: colors.primary, marginTop: 6 },
 
   balanceCard: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
-    borderColor: colors.border, padding: spacing.lg, marginTop: spacing.md,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1,
+    borderColor: colors.border, padding: spacing.lg + 2, marginTop: spacing.md,
   },
   balanceLabel: { ...type.caption, color: colors.textMuted },
-  balanceValue: { ...type.h2, color: colors.text, marginTop: 2 },
+  balanceValue: { ...type.h1, color: colors.primary, marginTop: 2 },
   feeHint: { ...type.caption, color: colors.textFaint, marginTop: 4, maxWidth: 220 },
   standbyNote: { ...type.caption, color: colors.textFaint, marginTop: spacing.md, lineHeight: 18 },
 
   statRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
   statBox: {
-    flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg,
-    borderWidth: 1, borderColor: colors.border, padding: spacing.lg, alignItems: 'center',
+    flex: 1, backgroundColor: colors.surface, borderRadius: radius.xl,
+    borderWidth: 1, borderColor: colors.border, paddingVertical: spacing.lg, paddingHorizontal: spacing.sm, alignItems: 'center',
   },
   statValue: { ...type.h2, color: colors.text },
-  totalValue: { ...type.bodyBold, fontSize: 15, color: colors.text },
+  totalValue: { ...type.bodyBold, fontSize: 16, color: colors.primary },
   statLabel: { ...type.caption, color: colors.textMuted, marginTop: 2 },
 
   // ── Earnings chart + date filter ──────────────────────────────
@@ -622,7 +624,7 @@ const styles = StyleSheet.create({
   customRange: { gap: spacing.sm, marginBottom: spacing.md },
   customFields: { flexDirection: 'row', gap: spacing.md },
   chartCard: {
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1,
     borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.md,
   },
   chartRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, paddingVertical: spacing.xs },
@@ -637,27 +639,27 @@ const styles = StyleSheet.create({
   barLabel: { ...type.micro, color: colors.textFaint },
   chartEmpty: { ...type.body, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.lg },
 
-  sectionTitle: { ...type.bodyBold, color: colors.text, marginTop: spacing.xl, marginBottom: spacing.md },
+  sectionTitle: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xxl + 4, marginBottom: spacing.md },
   empty: { ...type.body, color: colors.textMuted },
 
   bidRow: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1,
     borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.sm,
   },
   bidRoute: { ...type.body, color: colors.text },
   tripRoute: { ...type.body, color: colors.text, flex: 1 },
   tripRow: {
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
+    backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1,
     borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.sm,
   },
   tripHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  tripKeep: { ...type.bodyBold, color: colors.text },
+  tripKeep: { ...type.bodyBold, color: colors.primary },
   summaryNote: { ...type.caption, color: colors.textMuted, marginTop: spacing.sm },
   bidMeta: { ...type.caption, color: colors.textMuted, marginTop: 2 },
   bidStatus: { ...type.caption, fontFamily: fonts.bodyBold, textTransform: 'capitalize' },
 
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(26,23,20,0.4)' },
   sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   sheetTitle: { ...type.h2, color: colors.text },
   sheetSub: { ...type.caption, color: colors.textMuted, marginTop: 2, marginBottom: spacing.lg },

@@ -50,10 +50,10 @@ function Stepper({ text, onMinus, onPlus }) {
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: spacing.md },
-  label: { ...type.eyebrow, color: colors.textMuted, marginBottom: 6 },
+  label: { ...type.label, color: colors.textMuted, marginBottom: 6 },
   box: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
   },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

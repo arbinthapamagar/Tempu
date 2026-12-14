@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="485" height="294" viewBox="0 0 485 294">
+  <!-- Electric step-through scooter, side view facing right -->
+  <defs>
+    <clipPath id="body">
+      <!-- rear cowl -->
+      <path d="M46,162 Q42,130 76,122 L230,114 Q260,112 264,138 L266,196 Q266,218 244,218 L124,218 Q60,216 46,162 Z"/>
+      <!-- floorboard -->
+      <path d="M240,188 L344,188 L344,220 L240,220 Z"/>
+      <!-- leg shield / apron -->
+      <path d="M312,220 L304,104 Q302,76 328,72 L350,70 Q368,70 372,86 L406,192 Q410,218 388,220 Z"/>
+    </clipPath>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.6"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ground shadow -->
+  <ellipse cx="248" cy="282" rx="210" ry="8" fill="#000" fill-opacity="0.10"/>
+
+  <!-- rear wheel -->
+  <circle cx="104" cy="238" r="43" fill="#1A1714"/>
+  <circle cx="104" cy="238" r="31" fill="#3A342E"/>
+  <circle cx="104" cy="238" r="26.2" fill="#1A1714"/>
+  <circle cx="104" cy="238" r="18" fill="#D9D4CE"/>
+  <circle cx="104" cy="238" r="6.2" fill="#A8A097"/>
+  <!-- swingarm / hub motor arm -->
+  <path d="M100,232 L180,202 L186,215 L107,246 Z" fill="#2A2521"/>
+  <circle cx="104" cy="238" r="9" fill="#2A2521"/>
+
+  <!-- front wheel -->
+  <circle cx="396" cy="238" r="43" fill="#1A1714"/>
+  <circle cx="396" cy="238" r="31" fill="#3A342E"/>
+  <circle cx="396" cy="238" r="26.2" fill="#1A1714"/>
+  <!-- fork -->
+  <path d="M372,150 L394,232" stroke="#3A342E" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="396" cy="238" r="18" fill="#D9D4CE"/>
+  <circle cx="396" cy="238" r="6.2" fill="#A8A097"/>
+  <!-- front fender: concentric with the wheel, rounded ends -->
+  <path d="M353.6,213.5 A49,49 0 0 1 442,221.2" fill="none" stroke="#D6CBBE" stroke-width="14" stroke-linecap="round"/>
+  <path d="M353.6,213.5 A49,49 0 0 1 442,221.2" fill="none" stroke="#F7F3EE" stroke-width="10" stroke-linecap="round"/>
+  <path d="M352,212 A51,51 0 0 1 372,194" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-opacity="0.8"/>
+
+  <!-- soft rim so the light body reads on light backgrounds -->
+  <path d="M46,162 Q42,130 76,122 L230,114 Q260,112 264,138 L266,196 Q266,218 244,218 L124,218 Q60,216 46,162 Z" fill="#F7F3EE" stroke="#D6CBBE" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M240,188 L344,188 L344,220 L240,220 Z" fill="#F7F3EE" stroke="#D6CBBE" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M312,220 L304,104 Q302,76 328,72 L350,70 Q368,70 372,86 L406,192 Q410,218 388,220 Z" fill="#F7F3EE" stroke="#D6CBBE" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- body -->
+  <g clip-path="url(#body)">
+    <rect x="0" y="0" width="485" height="294" fill="#F7F3EE"/>
+    <rect x="0" y="70" width="485" height="150" fill="url(#sh)"/>
+    <!-- lower panel -->
+    <rect x="0" y="186" width="485" height="36" fill="#E4DBD0"/>
+    <rect x="0" y="208" width="485" height="14" fill="#D8CEC2"/>
+    <!-- orange belt line -->
+    <rect x="0" y="160" width="485" height="14" fill="#F26522"/>
+    <rect x="0" y="170" width="485" height="4" fill="#D9541A"/>
+  </g>
+  <!-- floor mat -->
+  <rect x="246" y="183" width="92" height="6" rx="3" fill="#2A2521"/>
+
+  <!-- seat -->
+  <path d="M68,124 Q70,96 106,92 L234,94 Q262,96 258,118 L256,122 L70,128 Z" fill="#2A2521"/>
+  <path d="M96,98 L232,99 Q248,100 250,106 L100,104 Z" fill="#FFFFFF" fill-opacity="0.10"/>
+  <!-- tail light -->
+  <rect x="44" y="136" width="10" height="18" rx="4" fill="#E5484D"/>
+
+  <!-- handlebar column + headlight -->
+  <path d="M314,64 Q318,48 338,46 L368,46 Q382,48 382,62 Q380,76 364,78 L330,80 Q312,80 314,64 Z" fill="#F7F3EE" stroke="#D6CBBE" stroke-width="2"/>
+  <rect x="324" y="72" width="48" height="6" rx="3" fill="#E4DBD0"/>
+  <rect x="288" y="50" width="34" height="11" rx="5.5" fill="#2A2521"/>
+  <circle cx="376" cy="61" r="10" fill="#FFD66B"/>
+  <circle cx="378" cy="58" r="3.4" fill="#FFFFFF" fill-opacity="0.75"/>
+  <!-- mirror -->
+  <path d="M334,48 L326,24" stroke="#2A2521" stroke-width="4" stroke-linecap="round"/>
+  <rect x="315" y="12" width="21" height="12" rx="6" fill="#2A2521"/>
+
+  <!-- EV badge -->
+  <rect x="146" y="136" width="36" height="16" rx="8" fill="#15803D"/>
+  <path d="M154,140.5 h8 v2 h-5.6 v2.5 h5 v2 h-5 v2.5 h5.6 v2 h-8 Z" fill="#FFFFFF"/>
+  <path d="M164,140.5 h2.4 l2.6,8 l2.6,-8 h2.4 l-3.8,11 h-2.4 Z" fill="#FFFFFF"/>
+</svg>

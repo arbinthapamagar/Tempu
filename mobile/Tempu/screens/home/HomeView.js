@@ -11,10 +11,11 @@ import {
 import RefreshControl from '../../components/RefreshControl';
 import { pick as hapticPick } from '../../components/haptics';
 import { useAuth } from '../../context/AuthContext';
-import { colors, STATUS_TOP_PAD } from '../../theme';
-import { fonts } from '../../theme/type';
+import { colors, shadow, STATUS_TOP_PAD } from '../../theme';
+import { fonts, type } from '../../theme/type';
 import Map from './Map';
 import { HOME_REFRESH_MS } from './constants';
+import { savedPlaceCoords } from '../../utils/placeCoords';
 
 const SERVICES = [
   { id: 'rickshaw', label: 'Tempu', img: require('../../assets/ev-tuktuk.png'), bigLabel: true },
@@ -83,15 +84,20 @@ export default function HomeView({ onTapSearch, onPickSaved, onSubscribe, onAddP
         {/* Floating "Where to?" pill overlapping the map */}
         <View style={styles.searchWrap}>
           <Pressable style={styles.searchPill} onPress={onTapSearch}>
-            <Ionicons name="search" size={22} color={colors.primary} />
+            <View style={styles.searchIcon}>
+              <Ionicons name="search" size={20} color={colors.primary} />
+            </View>
             <Text style={styles.searchPillText}>Where to?</Text>
+            <View style={styles.searchGo}>
+              <Ionicons name="arrow-forward" size={18} color="#ffffff" />
+            </View>
           </Pressable>
         </View>
 
         {/* Services */}
         <View style={styles.sectionHead}>
           {/* the head row already pads 20 — don't pad the title twice */}
-          <Text style={[styles.sectionTitle, { paddingHorizontal: 0 }]}>Services</Text>
+          <Text style={[styles.sectionTitle, { paddingHorizontal: 0, marginTop: 0, marginBottom: 0 }]}>Services</Text>
           <Pressable hitSlop={8} onPress={onTapSearch} style={styles.seeAllRow}>
             <Text style={styles.seeAll}>See all</Text>
           </Pressable>
@@ -150,17 +156,17 @@ export default function HomeView({ onTapSearch, onPickSaved, onSubscribe, onAddP
           onPress={() => { hapticPick(); onSubscribe?.(); }}
         >
           <View style={styles.planIcon}>
-            <MaterialCommunityIcons name="calendar-month-outline" size={22} color={colors.text} />
+            <MaterialCommunityIcons name="calendar-month-outline" size={22} color={colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.planTitle}>Monthly plan</Text>
             <Text style={styles.planSub}>Pay monthly for your regular rides</Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+          <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
         </Pressable>
 
         {/* Saved places */}
-        <Text style={[styles.sectionTitle, { marginTop: 14, marginBottom: 8 }]}>
+        <Text style={styles.sectionTitle}>
           Saved places
         </Text>
         <View style={styles.savedList}>
@@ -170,11 +176,11 @@ export default function HomeView({ onTapSearch, onPickSaved, onSubscribe, onAddP
               style={styles.savedRow}
               onPress={() => {
                 hapticPick();
-                onPickSaved(s.address);
+                onPickSaved(s.address, savedPlaceCoords(s) || undefined);
               }}
             >
               <View style={styles.savedIcon}>
-                <Ionicons name={savedPlaceIcon(s.label)} size={20} color={colors.primary} />
+                <Ionicons name={savedPlaceIcon(s.label)} size={18} color={colors.text} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.savedLabel}>{titleCase(s.label)}</Text>
@@ -182,14 +188,14 @@ export default function HomeView({ onTapSearch, onPickSaved, onSubscribe, onAddP
                   {s.address}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+              <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
             </Pressable>
           ))}
 
           {/* Add new */}
           <Pressable style={styles.addRow} onPress={onAddPlace || onTapSearch}>
             <View style={styles.addIcon}>
-              <Ionicons name="add" size={20} color={colors.textMuted} />
+              <Ionicons name="add" size={18} color={colors.primary} />
             </View>
             <Text style={styles.addLabel}>Add new place</Text>
           </Pressable>
@@ -200,7 +206,7 @@ export default function HomeView({ onTapSearch, onPickSaved, onSubscribe, onAddP
   );
 }
 
-// Cards sit flat on hairline borders; shadows are kept for floating UI only.
+// Cards sit flat on hairline borders.
 const CARD_SHADOW = {};
 
 const styles = StyleSheet.create({
@@ -238,42 +244,56 @@ const styles = StyleSheet.create({
   },
 
   body: { flex: 1, backgroundColor: colors.background },
-  bodyContent: { paddingBottom: 40 },
+  bodyContent: { paddingBottom: 48 },
 
   mapHero: {
-    height: 270,
+    height: 250,
     width: '100%',
     backgroundColor: colors.surfaceMuted,
     overflow: 'hidden',
   },
 
+  // Prominent "Where to?" card just below the map (keeps map controls clear).
   searchWrap: {
     paddingHorizontal: 20,
-    marginTop: 10, // sits just below the map so the Google logo/controls are clear
+    marginTop: 16,
     zIndex: 20,
   },
   searchPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    height: 54,
+    gap: 14,
+    height: 64,
     backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingLeft: 20,
-    paddingRight: 20,
+    borderRadius: 16,
+    paddingLeft: 12,
+    paddingRight: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 8,
-    elevation: 2,
+    ...shadow.card,
+  },
+  searchIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchGo: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchPillText: {
     flex: 1,
-    fontFamily: fonts.bodyBold,
-    fontSize: 18,
+    fontFamily: fonts.displayBold,
+    fontSize: 19,
     color: colors.text,
+    letterSpacing: -0.2,
   },
 
   sectionHead: {
@@ -281,27 +301,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    marginTop: 12,
-    marginBottom: 8,
+    marginTop: 28,
+    marginBottom: 12,
   },
+  // Small uppercase eyebrow.
   sectionTitle: {
-    fontFamily: fonts.displayBold,
-    fontSize: 19,
-    color: colors.primary,
+    ...type.eyebrow,
+    color: colors.textMuted,
     paddingHorizontal: 20,
+    marginTop: 28,
+    marginBottom: 12,
   },
   seeAllRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  seeAll: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.primary },
+  seeAll: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text },
 
-  serviceRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingVertical: 8 },
+  serviceRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 20 },
   planRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
     marginHorizontal: 20,
-    marginTop: 6,
-    padding: 14,
-    borderRadius: 12,
+    marginTop: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 16,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -309,7 +332,7 @@ const styles = StyleSheet.create({
   planIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 12,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -319,16 +342,16 @@ const styles = StyleSheet.create({
   serviceCard: {
     flex: 1,
     backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 10,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     borderWidth: 1,
     borderColor: colors.border,
-    ...CARD_SHADOW,
   },
-  serviceCardActive: { borderColor: colors.primary },
-  serviceCardDark: { backgroundColor: colors.primary, borderColor: colors.primary },
+  serviceCardActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  serviceCardDark: { backgroundColor: colors.surfaceDark, borderColor: colors.surfaceDark },
   serviceIcon: {
     width: 48,
     height: 48,
@@ -339,54 +362,56 @@ const styles = StyleSheet.create({
   },
   serviceIconDark: { backgroundColor: 'rgba(255,255,255,0.1)' },
   // Vehicle photo icons: large and no background bubble.
-  serviceIconImage: { width: '100%', height: 72, borderRadius: 0, backgroundColor: 'transparent' },
+  serviceIconImage: { width: '100%', height: 68, borderRadius: 0, backgroundColor: 'transparent' },
   serviceLabel: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
-  serviceLabelBig: { fontSize: 15 },
+  serviceLabelBig: { fontSize: 14 },
   serviceSub: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted },
   textOnDark: { color: '#ffffff' },
   subOnDark: { color: 'rgba(255,255,255,0.7)' },
 
-  savedList: { paddingHorizontal: 20, gap: 8 },
+  // Saved places: one card, plain rows split by dividers.
+  savedList: {
+    marginHorizontal: 20,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
   savedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    padding: 12,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
+    gap: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
   },
   savedIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  savedLabel: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },
-  savedAddress: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, marginTop: 1 },
-
-  addRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
-  },
-  addIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addLabel: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.textMuted },
+  savedLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text },
+  savedAddress: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 2 },
 
+  addRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  addIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.primaryDark },
 });

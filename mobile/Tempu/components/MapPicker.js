@@ -21,6 +21,8 @@ import {
 import Button from './ui/Button';
 import MapLayers, { useMapLayer } from './MapLayers';
 import { fonts } from '../theme/type';
+import { metersBetween } from '../utils/geo';
+import { placeNameFor } from '../utils/placeCoords';
 
 const DEFAULT_REGION = {
   latitude: 27.7172,
@@ -36,8 +38,11 @@ const ZOOMED = { latitudeDelta: 0.01, longitudeDelta: 0.01 };
  *
  * Used by both the home search "Set on map" action and the saved-address
  * editor inside the Account screen.
+ *
+ * initialCoords {lat,lng}: open on that spot instead of the GPS fix.
+ * nearCoords {lat,lng}: warn when the pin is within 50 m of it (the pickup).
  */
-export default function MapPicker({ visible, title = 'Drop-off', onCancel, onConfirm }) {
+export default function MapPicker({ visible, title = 'Drop-off', onCancel, onConfirm, initialCoords = null, nearCoords = null }) {
   const mapRef = useRef(null);
   const layer = useMapLayer();
   const [center, setCenter] = useState({
@@ -83,12 +88,19 @@ export default function MapPicker({ visible, title = 'Drop-off', onCancel, onCon
     if (!visible) return;
     let cancelled = false;
     userMovedRef.current = false;
+    // Changing an existing place: start on it, not on the GPS fix.
+    if (initialCoords && Number.isFinite(initialCoords.lat) && Number.isFinite(initialCoords.lng)) {
+      const c = { latitude: initialCoords.lat, longitude: initialCoords.lng };
+      setCenter(c);
+      setTimeout(() => moveTo(c), 300);
+      return () => { cancelled = true; };
+    }
     (async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted' || cancelled) return;
         const me = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
+          accuracy: Location.Accuracy.Highest,
         });
         // A slow GPS fix must not yank the pin away from where the user put
         // it, nor touch a picker that has already closed.
@@ -105,37 +117,42 @@ export default function MapPicker({ visible, title = 'Drop-off', onCancel, onCon
     };
   }, [visible]);
 
-  // Reverse-geocode the centre, debounced so rapid pans don't stack slow
-  // lookups. Only updates the address label — never blocks the pin/UI.
+  // Exact place name for the pin, looked up once it has stopped moving.
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
     setResolving(true);
     clearTimeout(geocodeTimer.current);
     geocodeTimer.current = setTimeout(async () => {
-      try {
-        const res = await Location.reverseGeocodeAsync(center);
-        if (cancelled) return;
-        const first = res?.[0];
-        if (first) {
-          const parts = [first.name, first.street, first.district, first.city].filter(
-            Boolean,
-          );
-          setAddress(parts.slice(0, 2).join(', ') || 'Selected location');
-        } else {
-          setAddress('Selected location');
-        }
-      } catch {
-        if (!cancelled) setAddress('Selected location');
-      } finally {
-        if (!cancelled) setResolving(false);
-      }
-    }, 250);
+      const name = await placeNameFor({ lat: center.latitude, lng: center.longitude });
+      if (cancelled) return;
+      setAddress(name || 'Selected location');
+      setResolving(false);
+    }, 600);
     return () => {
       cancelled = true;
       clearTimeout(geocodeTimer.current);
     };
   }, [center.latitude, center.longitude, visible]);
+
+  // Straight distance from the pickup, when picking the drop-off.
+  const nearM = nearCoords
+    ? metersBetween(nearCoords, { lat: center.latitude, lng: center.longitude })
+    : Infinity;
+  const tooNear = nearM < 50;
+  const [confirming, setConfirming] = useState(false);
+
+  const confirm = async () => {
+    hapticSuccess();
+    let name = address;
+    // Pin just moved: use its own name, not the previous spot's.
+    if (resolving) {
+      setConfirming(true);
+      name = (await placeNameFor({ lat: center.latitude, lng: center.longitude })) || 'Selected location';
+      setConfirming(false);
+    }
+    onConfirm({ address: name, coords: center });
+  };
 
   const shadowScale = pinLift.interpolate({
     inputRange: [-22, 0],
@@ -152,7 +169,7 @@ export default function MapPicker({ visible, title = 'Drop-off', onCancel, onCon
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') return;
       const me = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
+        accuracy: Location.Accuracy.Highest,
       });
       const c = { latitude: me.coords.latitude, longitude: me.coords.longitude };
       setCenter(c);
@@ -228,20 +245,30 @@ export default function MapPicker({ visible, title = 'Drop-off', onCancel, onCon
         <View style={styles.sheet}>
           <Text style={styles.kicker}>{title}</Text>
           <Text style={styles.address} numberOfLines={2}>
-            {resolving ? 'Finding address…' : address}
+            {resolving ? 'Finding place name…' : address}
           </Text>
 
+          {tooNear ? (
+            <View style={styles.nearWarn}>
+              <Ionicons name="warning" size={16} color={colors.danger} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.nearWarnTitle}>Pickup and destination are in the same place</Text>
+                <Text style={styles.nearWarnText}>
+                  This pin is only {Math.round(nearM)} m from your pickup. Are you sure it's the right location?
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
           <Pressable style={styles.myLocBtn} onPress={recenter}>
-            <Ionicons name="locate" size={16} color={colors.primary} />
+            <Ionicons name="locate" size={16} color={colors.text} />
             <Text style={styles.myLocText}>Use my current location</Text>
           </Pressable>
 
           <Button
-            label="Confirm location"
-            onPress={() => {
-              hapticSuccess();
-              onConfirm({ address, coords: center });
-            }}
+            label={confirming ? 'Finding place name…' : 'Confirm location'}
+            disabled={confirming}
+            onPress={confirm}
           />
         </View>
       </View>
@@ -292,12 +319,12 @@ const styles = StyleSheet.create({
     width: 16,
     height: 4,
     borderRadius: 8,
-    backgroundColor: '#000000',
+    backgroundColor: colors.text,
   },
   close: {
     position: 'absolute',
     top: STATUS_TOP_PAD + 8,
-    left: spacing.lg,
+    left: spacing.xl,
     width: 40,
     height: 40,
     borderRadius: 20,
@@ -306,11 +333,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadow.fab,
   },
-  layers: { top: STATUS_TOP_PAD + 8, right: spacing.lg },
+  layers: { top: STATUS_TOP_PAD + 8, right: spacing.xl },
   recenter: {
     position: 'absolute',
     bottom: 220,
-    right: spacing.lg,
+    right: spacing.xl,
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -339,15 +366,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
+    paddingVertical: spacing.md + 2,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: spacing.md - 2,
   },
+  nearWarn: {
+    flexDirection: 'row',
+    gap: 8,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.dangerSoft,
+    marginBottom: spacing.md,
+  },
+  nearWarnTitle: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.danger },
+  nearWarnText: { fontFamily: fonts.body, fontSize: 12, color: colors.danger, marginTop: 2 },
   myLocText: {
-    color: colors.primaryDark,
+    color: colors.text,
     fontSize: 14,
     fontFamily: fonts.bodyBold,
   },

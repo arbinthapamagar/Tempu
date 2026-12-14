@@ -9,6 +9,6 @@ export const spacing = {
 };
 
 export const inset = {
-  screenH: 16,
+  screenH: 20,
   screenV: 12,
 };

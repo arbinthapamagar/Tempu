@@ -1,6 +1,7 @@
 import { Trip } from '../../models/trip.model.js';
 import { Pricing } from '../../models/pricing.model.js';
-import { computeStandardFare, fareMultipliers, nepalHour, MAX_TRIP_KM } from '../../utils/fareCalc.js';
+import { computeStandardFare, fareMultipliers, nepalHour, MAX_TRIP_KM, fairPerKmOf } from '../../utils/fareCalc.js';
+import { roadKm } from '../../utils/roadDistance.js';
 import { Driver } from '../../models/driver.model.js';
 import { levelFor } from '../../utils/levels.js';
 import { customerCancelStanding, customerLevel, driverCancelStanding, currentDemand, demandAtPickup } from '../../utils/standingService.js';
@@ -20,9 +21,17 @@ const getFareQuote = asyncHandler(async (req, res) => {
     const { vehicleType, distanceKm, city, lat1, lng1, lat2, lng2 } = req.query;
     if (!vehicleType) throw new apiError(400, 'vehicleType is required');
 
+    // Always the road distance A -> B when both points are known.
     let km = parseFloat(distanceKm);
-    if (!km && lat1 && lng1 && lat2 && lng2) {
-        km = metresBetween([parseFloat(lng1), parseFloat(lat1)], [parseFloat(lng2), parseFloat(lat2)]) / 1000;
+    let straightKm = null;
+    let distanceSource = 'given';
+    let straightMetres = null;
+    if (lat1 && lng1 && lat2 && lng2) {
+        const a = [parseFloat(lng1), parseFloat(lat1)];
+        const b = [parseFloat(lng2), parseFloat(lat2)];
+        straightMetres = Math.round(metresBetween(a, b));
+        const r = await roadKm(a, b);
+        km = r.km; straightKm = r.straightKm; distanceSource = r.source;
     }
     if (!km || km <= 0) throw new apiError(400, 'distanceKm or pickup/dropoff coordinates are required');
     if (km > MAX_TRIP_KM) {
@@ -39,7 +48,10 @@ const getFareQuote = asyncHandler(async (req, res) => {
     const standardFare = pricing ? computeStandardFare(pricing, opts) : null;
     const multipliers = pricing ? { ...fareMultipliers(pricing, opts), demandTier: zone.tier } : null;
 
-    return res.status(200).json(new apiResponse(200, { vehicleType, distanceKm: km, standardFare, surge, multipliers }, 'Fare quote'));
+    return res.status(200).json(new apiResponse(200, {
+        vehicleType, distanceKm: km, straightKm, straightMetres, distanceSource, standardFare, surge, multipliers,
+        fairPerKm: pricing ? fairPerKmOf(pricing, vehicleType) : null,
+    }, 'Fare quote'));
 });
 
 // GET /users/standing - level + cancellation status, as a customer and (if

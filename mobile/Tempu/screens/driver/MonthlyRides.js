@@ -374,6 +374,140 @@ function DayOffSheet({ visible, viewDate, leave, emergencyPhone, onClose, onPlan
   );
 }
 
+/* ---------------- Shared trips (stops in order) ---------------- */
+
+const REFRESH_MS = 30000;
+const SEND_LOCATION_MS = 20000;
+
+function partOfDay(hhmm) {
+  const m = toMin(hhmm);
+  if (m < 12 * 60) return 'Morning';
+  if (m < 17 * 60) return 'Afternoon';
+  return 'Evening';
+}
+
+const kmText = (km) => (Number.isFinite(km) ? `${Number(km).toFixed(1)} km` : null);
+const stopKey = (s) => `${s.subscriptionId}-${s.leg}-${s.type}`;
+
+// A rider was picked up but not dropped yet.
+function hasRiderOnBoard(trip) {
+  const stops = trip.stops || [];
+  return stops.some((s) => s.type === 'pickup' && s.done
+    && !stops.some((d) => d.type === 'dropoff' && d.done && d.subscriptionId === s.subscriptionId && d.leg === s.leg));
+}
+
+// Send location while someone is on board or the trip starts within the hour.
+function tripIsLive(trip) {
+  const left = (trip.stops || []).some((s) => !s.done);
+  if (!left) return false;
+  return hasRiderOnBoard(trip) || nepalMinutes() >= toMin(trip.time) - 60;
+}
+
+function routeUrl(trip, coords) {
+  const left = (trip.stops || []).filter((s) => !s.done && hasCoords(s));
+  if (!left.length) return null;
+  const ll = (p) => `${p.lat},${p.lng}`;
+  const last = left[left.length - 1];
+  const via = left.slice(0, -1).map(ll).join('%7C');
+  return 'https://www.google.com/maps/dir/?api=1'
+    + (hasCoords(coords) ? `&origin=${ll(coords)}` : '')
+    + `&destination=${ll(last)}`
+    + (via ? `&waypoints=${via}` : '')
+    + '&travelmode=driving';
+}
+
+function StopRow({ stop, last, canAct, busy, onMark }) {
+  const pickup = stop.type === 'pickup';
+  const name = stop.riderName || 'rider';
+  const meta = [
+    stop.legKm != null ? `+${kmText(stop.legKm)}` : null,
+    !stop.done && stop.etaMin != null ? `~${Math.max(1, Math.round(stop.etaMin))} min` : null,
+  ].filter(Boolean).join(' · ');
+  const isNext = !!stop.next && !stop.done;
+
+  return (
+    <View style={styles.stopRow}>
+      <View style={styles.stopRail}>
+        <View style={[styles.stopBadge, stop.done && styles.stopBadgeDone, isNext && styles.stopBadgeNext]}>
+          {stop.done
+            ? <Ionicons name="checkmark" size={14} color="#fff" />
+            : <Text style={[styles.stopNum, isNext && { color: '#fff' }]}>{stop.n}</Text>}
+        </View>
+        {!last ? <View style={styles.stopLine} /> : null}
+      </View>
+      <View style={[styles.stopBody, isNext && styles.stopBodyNext, stop.done && { opacity: 0.55 }]}>
+        <Text style={[styles.stopTitle, stop.done && styles.struck]}>
+          {pickup ? 'Pick up ' : 'Drop '}<Text style={styles.stopName}>{name}</Text>
+        </Text>
+        {stop.address ? <Text style={styles.muted} numberOfLines={2}>{stop.address}</Text> : null}
+        {meta ? <Text style={styles.stopMeta}>{meta}</Text> : null}
+        {isNext && canAct ? (
+          <View style={styles.stopActions}>
+            <Button
+              label={busy ? 'Saving...' : pickup ? 'Picked up' : 'Dropped'}
+              disabled={busy}
+              style={{ flex: 1 }}
+              leftIcon={<Ionicons name={pickup ? 'person-add' : 'flag'} size={16} color="#fff" />}
+              onPress={() => onMark(stop)}
+            />
+            {pickup && stop.phone ? (
+              <Button variant="secondary" label="Call" style={styles.stopCall}
+                leftIcon={<Ionicons name="call" size={16} color={colors.text} />}
+                onPress={() => callNumber(stop.phone)} />
+            ) : null}
+          </View>
+        ) : !stop.done && pickup && stop.phone && canAct ? (
+          <Pressable onPress={() => callNumber(stop.phone)} hitSlop={6} style={styles.stopCallLink}>
+            <Ionicons name="call-outline" size={14} color={colors.text} />
+            <Text style={styles.stopCallText}>Call {name}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function TripCard({ trip, today, coords, busyKey, onMark }) {
+  const stops = trip.stops || [];
+  const url = today ? routeUrl(trip, coords) : null;
+  const head = [
+    partOfDay(trip.time),
+    trip.time,
+    `${trip.riders || 0} rider${trip.riders === 1 ? '' : 's'}`,
+    kmText(trip.totalKm),
+  ].filter(Boolean).join(' · ');
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.h3}>{head}</Text>
+      <View style={{ marginTop: spacing.md }}>
+        {stops.map((s, i) => (
+          <StopRow key={stopKey(s)} stop={s} last={i === stops.length - 1} canAct={today}
+            busy={busyKey === stopKey(s)} onMark={onMark} />
+        ))}
+      </View>
+      {url ? (
+        <Button variant="secondary" size="sm" label="Open route in Google Maps" style={{ marginTop: spacing.md }}
+          leftIcon={<Ionicons name="navigate" size={14} color={colors.text} />}
+          onPress={() => Linking.openURL(url).catch(() => {})} />
+      ) : null}
+    </View>
+  );
+}
+
+// Driver position, only if location permission is already on.
+async function currentCoords(fresh) {
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    let pos = fresh ? null : await Location.getLastKnownPositionAsync();
+    if (!pos) pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    return pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
 function RidesPart() {
   const [day, setDay] = useState(0); // 0 today, 1 tomorrow
   const [data, setData] = useState(null);
@@ -381,22 +515,73 @@ function RidesPart() {
   const [busy, setBusy] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
   const [result, setResult] = useState(null); // { date, covered, uncovered }
+  const [coords, setCoords] = useState(null);
+  const [stopBusy, setStopBusy] = useState(null);
+  const coordsRef = useRef(null);
   const date = nepalDate(day);
   const dayWord = day === 0 ? 'today' : 'tomorrow';
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (quiet) => {
+    if (!quiet) setLoading(true);
     try {
-      const res = await userApi.getDriverSubscriptionRuns(date);
+      if (day === 0) {
+        const c = await currentCoords(false);
+        if (c) { coordsRef.current = c; setCoords(c); }
+      }
+      const res = await userApi.getDriverSubscriptionRuns(date, day === 0 ? coordsRef.current : null);
       setData(res.data || null);
     } catch (e) {
-      Alert.alert('Could not load rides', e?.message || 'Please try again.');
+      if (!quiet) Alert.alert('Could not load rides', e?.message || 'Please try again.');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
-  }, [date]);
+  }, [date, day]);
 
   useEffect(() => { setResult(null); load(); }, [load]);
+
+  // Keep ETAs fresh while the screen is open.
+  useEffect(() => {
+    if (day !== 0) return undefined;
+    const t = setInterval(() => load(true), REFRESH_MS);
+    return () => clearInterval(t);
+  }, [day, load]);
+
+  const trips = data?.off ? [] : (data?.trips || []);
+  const live = day === 0 && trips.some(tripIsLive);
+
+  // Share the driver's location so parents can follow the ride.
+  useEffect(() => {
+    if (!live) return undefined;
+    let stopped = false;
+    const send = async () => {
+      const c = await currentCoords(true);
+      if (!c || stopped) return;
+      coordsRef.current = c;
+      setCoords(c);
+      userApi.updateDriverLocation(c).catch(() => {});
+    };
+    send();
+    const t = setInterval(send, SEND_LOCATION_MS);
+    return () => { stopped = true; clearInterval(t); };
+  }, [live]);
+
+  const markStop = async (stop) => {
+    const key = stopKey(stop);
+    setStopBusy(key);
+    try {
+      await userApi.markSubscriptionStop({
+        subscriptionId: stop.subscriptionId,
+        leg: stop.leg,
+        action: stop.type === 'pickup' ? 'picked' : 'dropped',
+      });
+      await load(true);
+    } catch (e) {
+      Alert.alert('Could not save', e?.message || 'Please try again.');
+      load(true);
+    } finally {
+      setStopBusy(null);
+    }
+  };
 
   const onPlanned = (offDate, res) => {
     setOffOpen(false);
@@ -484,6 +669,17 @@ function RidesPart() {
             <Text style={styles.resultLine}>You had no monthly rides that day.</Text>
           ) : null}
         </View>
+      ) : null}
+
+      {trips.length ? (
+        <>
+          <Text style={styles.section}>{day === 0 ? "Today's trips" : "Tomorrow's trips"}</Text>
+          {trips.map((t, i) => (
+            <TripCard key={`${t.leg}-${t.time}-${i}`} trip={t} today={day === 0} coords={coords}
+              busyKey={stopBusy} onMark={markStop} />
+          ))}
+          {legs.length ? <Text style={styles.section}>Riders</Text> : null}
+        </>
       ) : null}
 
       {loading && !data ? (
@@ -861,10 +1057,10 @@ export default function MonthlyRides() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: spacing.lg, paddingBottom: spacing.xxxl * 2 },
+  scroll: { padding: spacing.xl, paddingBottom: spacing.xxxl * 2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   card: {
-    backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg,
+    backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.lg + 2,
     marginTop: spacing.md, borderWidth: 1, borderColor: colors.border, ...shadow.card,
   },
   offCard: { backgroundColor: colors.warnSoft, borderColor: colors.warnSoft },
@@ -876,14 +1072,14 @@ const styles = StyleSheet.create({
   body: { ...type.body, color: colors.text },
   muted: { ...type.small, color: colors.textMuted },
   empty: { textAlign: 'center', marginTop: spacing.xxl },
-  section: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xl },
+  section: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xxl },
   fieldLabel: { ...type.caption, color: colors.textMuted, marginBottom: 4 },
 
   segment: {
-    flexDirection: 'row', margin: spacing.lg, marginBottom: 0, padding: 4,
-    backgroundColor: colors.surfaceMuted, borderRadius: radius.md,
+    flexDirection: 'row', margin: spacing.xl, marginBottom: 0, padding: 4,
+    backgroundColor: colors.surfaceMuted, borderRadius: radius.lg,
   },
-  segBtn: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: radius.sm },
+  segBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: radius.md },
   segBtnActive: { backgroundColor: colors.surface, ...shadow.card },
   segText: { ...type.bodyBold, color: colors.textMuted },
   segTextActive: { color: colors.text },
@@ -895,7 +1091,7 @@ const styles = StyleSheet.create({
   skippedText: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
   noShowBtn: { alignSelf: 'center', marginTop: spacing.md, paddingVertical: spacing.xs },
   noShowText: { ...type.small, color: colors.textMuted, textDecorationLine: 'underline' },
-  noShowDone: { ...type.small, color: colors.warn || colors.textMuted, marginTop: spacing.md, textAlign: 'center' },
+  noShowDone: { ...type.small, color: colors.warn, marginTop: spacing.md, textAlign: 'center' },
   routeBox: { gap: 6, marginTop: spacing.sm },
   routeLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   dot: { width: 8, height: 8, borderRadius: 4 },
@@ -918,12 +1114,36 @@ const styles = StyleSheet.create({
   actionBtn: { flex: 1, paddingHorizontal: spacing.sm },
   resultLine: { ...type.body, color: colors.text, marginTop: 6 },
 
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
+  stopRow: { flexDirection: 'row', gap: spacing.md },
+  stopRail: { alignItems: 'center', width: 28 },
+  stopBadge: {
+    width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border,
+  },
+  stopBadgeDone: { backgroundColor: colors.success, borderColor: colors.success },
+  stopBadgeNext: { backgroundColor: colors.primary, borderColor: colors.primary },
+  stopNum: { ...type.caption, fontFamily: fonts.mono, color: colors.text },
+  stopLine: { flex: 1, width: 2, backgroundColor: colors.border, marginVertical: 2 },
+  stopBody: { flex: 1, paddingBottom: spacing.lg },
+  stopBodyNext: {
+    backgroundColor: colors.primarySoft, borderRadius: radius.lg, padding: spacing.md,
+    marginBottom: spacing.md, borderWidth: 1, borderColor: colors.primary,
+  },
+  stopTitle: { ...type.body, color: colors.text },
+  stopName: { ...type.bodyBold, color: colors.text },
+  stopMeta: { ...type.caption, color: colors.textMuted, marginTop: 2 },
+  stopActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  stopCall: { paddingHorizontal: spacing.lg },
+  stopCallLink: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6, alignSelf: 'flex-start' },
+  stopCallText: { ...type.caption, color: colors.text, textDecorationLine: 'underline' },
+
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(26,23,20,0.5)' },
   sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   dateRow: { flexDirection: 'row', gap: spacing.sm, paddingRight: spacing.md },
   optionRow: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md,
-    padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    padding: spacing.lg, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
   messageBox: { minHeight: 72, textAlignVertical: 'top' },
 
@@ -937,7 +1157,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md, paddingVertical: 12,
   },
   placeFieldText: { flex: 1, ...type.body, color: colors.text },
-  pickerRoot: { flex: 1, backgroundColor: colors.background, padding: spacing.lg, paddingTop: spacing.xxxl },
+  pickerRoot: { flex: 1, backgroundColor: colors.background, padding: spacing.xl, paddingTop: spacing.xxxl },
   pickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   placeRow: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,

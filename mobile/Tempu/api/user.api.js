@@ -61,7 +61,16 @@ export const userApi = {
   // Driver: monthly plans
   getDriverSubscriptionSettings: () => api.get('/users/driver/subscription-settings'),
   saveDriverSubscriptionSettings: (data) => api.put('/users/driver/subscription-settings', data),
-  getDriverSubscriptionRuns: (date) => api.get(`/users/driver/subscription-runs${date ? `?date=${date}` : ''}`),
+  // Runs for a day, plus `trips` (shared stops in order). lat/lng = driver's position, for ETAs.
+  getDriverSubscriptionRuns: (date, coords) => {
+    const q = {};
+    if (date) q.date = date;
+    if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) { q.lat = coords.lat; q.lng = coords.lng; }
+    const qs = new URLSearchParams(q).toString();
+    return api.get(`/users/driver/subscription-runs${qs ? `?${qs}` : ''}`);
+  },
+  // body = { subscriptionId, leg: 'go'|'return', action: 'picked'|'dropped' }
+  markSubscriptionStop: (body) => api.post('/users/driver/subscription-stop', body),
   reportSubscriptionDayOff: (data) => api.post('/users/driver/subscription-day-off', data),
   sendSubscriptionEmergency: (data) => api.post('/users/driver/subscription-emergency', data),
   cancelSubscriptionDayOff: (date) => api.del(`/users/driver/subscription-day-off${date ? `?date=${date}` : ''}`),
@@ -75,6 +84,8 @@ export const userApi = {
   unskipSubscriptionDay: (id, date) => api.del(`/users/subscriptions/${id}/skip?date=${date}`),
   reportSubscriptionDriverNoShow: (id, leg) => api.post(`/users/subscriptions/${id}/driver-no-show`, { leg }),
   getPlanDriverProfile: (id, driverId) => api.get(`/users/subscriptions/${id}/drivers/${driverId}`),
+  // Today's ride for the plan: legs, shared trip ETAs, driver + live location.
+  getSubscriptionLive: (id) => api.get(`/users/subscriptions/${id}/live`),
 
   // Support
   getSupportSettings: () => api.get('/users/support/settings'),
@@ -96,6 +107,8 @@ export const userApi = {
   // title, subtitle, coords}] }. coords is null for Google → resolve via geoPlace.
   geoAutocomplete: (q) => api.get(`/users/geo/autocomplete?q=${encodeURIComponent(q)}`),
   geoPlace: (placeId) => api.get(`/users/geo/place?placeId=${encodeURIComponent(placeId)}`),
+  // Point → exact place name: { name, address, lat, lng, provider }.
+  geoReverse: (lat, lng, acc = null) => api.get(`/users/geo/reverse?lat=${lat}&lng=${lng}${acc ? `&acc=${Math.round(acc)}` : ''}`),
   // Driving route between two {lat,lng}. Returns { provider, polyline:[{latitude,
   // longitude}], distanceText, distanceMeters, durationText, durationSeconds }.
   geoDirections: (from, to) =>
@@ -128,6 +141,10 @@ export const userApi = {
     form.append('type', type);
     return request('POST', '/users/driver/documents', form);
   },
+  // Sign-up checklist: { status, summary, sections:[{ key, label, status, reason, missing, fields, docs }] }.
+  getDriverVerification: () => api.get('/users/driver/verification'),
+  // section 'vehicle' | 'licence'; sends it back to review, returns the same shape.
+  updateDriverVerification: (section, body) => api.put(`/users/driver/verification/${section}`, body),
   goOnline: () => api.put('/users/driver/go-online'),
   goOffline: () => api.put('/users/driver/go-offline'),
   updateDriverLocation: ({ lat, lng }) =>
@@ -135,6 +152,11 @@ export const userApi = {
   getNearbyTrips: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return api.get(`/users/driver/nearby-trips${qs ? `?${qs}` : ''}`);
+  },
+  // Demand tab: every open request within 5 km; forYou = already sent to you.
+  getTripPool: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return api.get(`/users/driver/trip-pool${qs ? `?${qs}` : ''}`);
   },
   getMyEarnings: (params = {}) => {
     const qs = new URLSearchParams(params).toString();

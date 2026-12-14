@@ -19,6 +19,8 @@ import {
     isDateString, nepalNow, checkSkip, skippedLegs, skipLegs, legsOf, minutesUntil, shiftEnd, DRIVER_LATE_MIN,
 } from '../../utils/subscriptionMatch.js';
 import { notifyAdmins, notifyDriver } from '../../utils/subscriptionCover.js';
+import { buildTrips, legState, logOf, riderView } from '../../utils/sharedTrips.js';
+import { DriverAvailability } from '../../models/driverAvaibility.mdoel.js';
 
 const PURPOSES = ['school', 'work', 'hospital', 'other'];
 const DRIVER_FIELDS = {
@@ -421,5 +423,62 @@ const getPlanDriverProfile = asyncHandler(async (req, res) => {
     }, 'Driver profile'));
 });
 
-export { skipDay, unskipDay, reportDriverNoShow, getPlanDriverProfile };
+// Live view for the parent / passenger: today's driver, where they are, how
+// many stops before this rider, arrival times, picked up / dropped. Other
+// riders sharing the vehicle are only counted, never named.
+const getPlanLive = asyncHandler(async (req, res) => {
+    const plan = await Subscription.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!plan) throw new apiError(404, 'Subscription not found');
+    const date = nepalDate();
+    const base = { date, rideToday: false };
+    if (plan.status !== 'active' || !runsOn(plan, date)) return res.status(200).json(new apiResponse(200, base, 'No ride today'));
+    const cover = (plan.dayCovers || []).find((c) => c.date === date);
+    const driverId = cover ? cover.coverDriver : plan.primaryDriver;
+    const legs = legsOf(plan).map((leg) => {
+        const log = logOf(plan, date, leg);
+        return { leg, time: leg === 'go' ? plan.pickupTime : plan.dropoffTime, state: legState(plan, date, leg), pickedAt: log?.pickedAt || null, droppedAt: log?.droppedAt || null };
+    });
+    // The ride to show: the first not finished, else the last.
+    const current = legs.find((l) => l.state === 'waiting' || l.state === 'picked') || legs[legs.length - 1];
+    if (!driverId) return res.status(200).json(new apiResponse(200, { ...base, rideToday: true, legs, current, driver: null }, 'No driver yet'));
+
+    const driver = await Driver.findById(driverId).populate('userId', 'name phone avatarUrl');
+    // Every plan this driver drives today, to place this rider in the trip.
+    const off = await DriverAvailability.exists({ driverId, date: new Date(`${date}T00:00:00Z`), isAvailable: false });
+    const theirs = await Subscription.find({
+        status: 'active',
+        $or: [{ primaryDriver: driverId }, { 'dayCovers.coverDriver': driverId }],
+    });
+    const today = theirs.filter((p) => {
+        if (!runsOn(p, date)) return false;
+        const c = (p.dayCovers || []).find((x) => x.date === date);
+        return c ? String(c.coverDriver) === String(driverId) : (String(p.primaryDriver) === String(driverId) && !off);
+    });
+    const loc = driver?.currentLocation?.coordinates;
+    const located = Array.isArray(loc) && (loc[0] || loc[1]);
+    const trips = buildTrips(today, date, located ? loc : null);
+    const view = current && ['waiting', 'picked'].includes(current.state) ? riderView(trips, plan._id, current.leg) : null;
+    const fresh = driver?.lastActiveAt && Date.now() - new Date(driver.lastActiveAt).getTime() < 5 * 60 * 1000;
+    return res.status(200).json(new apiResponse(200, {
+        ...base,
+        rideToday: true,
+        legs,
+        current,
+        trip: view,
+        driver: driver ? {
+            _id: driver._id,
+            name: driver.userId?.name,
+            phone: driver.userId?.phone,
+            avatarUrl: driver.userId?.avatarUrl,
+            vehiclePlate: driver.vehiclePlate,
+            vehicleModel: driver.vehicleModel,
+            cover: !!cover,
+            location: located && fresh ? { lat: loc[1], lng: loc[0], at: driver.lastActiveAt } : null,
+        } : null,
+        pickup: { address: plan.pickup.address, lat: plan.pickup.location.coordinates[1], lng: plan.pickup.location.coordinates[0] },
+        dropoff: { address: plan.dropoff.address, lat: plan.dropoff.location.coordinates[1], lng: plan.dropoff.location.coordinates[0] },
+    }, 'Live'));
+});
+
+export { skipDay, unskipDay, reportDriverNoShow, getPlanDriverProfile, getPlanLive };
 export { getMySubscriptions, quoteSubscription, createSubscription, getSubscriptionById, cancelSubscription, pauseSubscription, resumeSubscription };

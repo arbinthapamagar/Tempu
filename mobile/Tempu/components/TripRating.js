@@ -3,7 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from './ui';
 import { colors, radius, spacing } from '../theme';
-import { fonts } from '../theme/type';
+import { fonts, type } from '../theme/type';
 import { REVIEW_TAGS } from '../utils/reviewTags';
 
 const LABEL = ['', 'Bad', 'Not great', 'Okay', 'Good', 'Great'];
@@ -108,27 +108,27 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },
   name: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, marginTop: 2 },
   stars: { flexDirection: 'row', gap: 10, marginTop: spacing.md },
-  tagHead: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text, marginBottom: 8 },
+  tagHead: { ...type.eyebrow, color: colors.textMuted, marginBottom: 10 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.md },
   tag: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  tagOn: { backgroundColor: colors.text, borderColor: colors.text },
+  tagOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   tagText: { fontFamily: fonts.body, fontSize: 13, color: colors.text },
-  tagTextOn: { color: '#ffffff' },
+  tagTextOn: { color: colors.primaryDark, fontFamily: fonts.bodyBold },
   label: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 6, marginBottom: spacing.md },
   note: {
     minHeight: 64,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontFamily: fonts.body,
     fontSize: 14,
     color: colors.text,

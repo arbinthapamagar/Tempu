@@ -218,28 +218,27 @@ export default function WalletScreen({ onBack, onTopup, refreshKey = 0, underApp
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   scroll: { paddingBottom: spacing.xxxl + spacing.sm },
-  // Plain bordered row: balance on the left, action on the right.
+  // Charcoal hero: balance on the left, top up on the right.
   balanceCard: {
     marginHorizontal: spacing.xl,
     marginTop: spacing.sm,
-    padding: spacing.lg,
+    paddingVertical: spacing.xl,
+    paddingHorizontal: spacing.xl,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
+    backgroundColor: colors.surfaceDark,
+    borderRadius: 16,
   },
 
 
-  balanceLabel: { ...type.small, color: colors.textMuted },
-  balanceAmount: { ...type.h1, fontSize: 26, color: colors.text, marginTop: 2 },
-  balanceHint: { ...type.small, color: colors.textMuted, marginHorizontal: spacing.xl, marginTop: spacing.sm },
+  balanceLabel: { ...type.eyebrow, color: 'rgba(255,255,255,0.6)' },
+  balanceAmount: { ...type.h1, fontSize: 30, color: colors.primary, marginTop: 4 },
+  balanceHint: { ...type.small, color: colors.textMuted, marginHorizontal: spacing.xl + spacing.xs, marginTop: spacing.sm },
   balanceBtnPrimary: {
-    paddingVertical: 10,
-    paddingHorizontal: spacing.lg,
-    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.xl,
+    borderRadius: 12,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -247,8 +246,8 @@ const styles = StyleSheet.create({
   balanceBtnPrimaryText: { ...type.bodyBold, color: '#ffffff' },
 
   // ── Sections ──────────────────────────────────────────────────
-  section: { paddingHorizontal: spacing.xl, marginTop: spacing.xl },
-  sectionTitle: { ...type.h3, color: colors.text, marginBottom: spacing.sm },
+  section: { paddingHorizontal: spacing.xl, marginTop: spacing.xxl + spacing.xs },
+  sectionTitle: { ...type.eyebrow, color: colors.textMuted, marginBottom: spacing.md, paddingHorizontal: spacing.xs },
 
 
   // ── Transactions ──────────────────────────────────────────────
@@ -256,7 +255,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 16,
     overflow: 'hidden',
   },
   txRow: {
@@ -290,8 +289,8 @@ const styles = StyleSheet.create({
   txStateFailed: { color: colors.textMuted },
   loadMore: {
     marginTop: spacing.md,
-    paddingVertical: spacing.md,
-    borderRadius: 10,
+    paddingVertical: spacing.md + 2,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,

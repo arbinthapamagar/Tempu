@@ -10,19 +10,19 @@ import { getTripHistory, getTripById, getFareQuote, getActiveTrip, getMyStanding
 import { createReview, getMyReviews, driverCreateReview } from '../controller/users/user.review.controller.js';
 import {
     getMySubscriptions, quoteSubscription, createSubscription, getSubscriptionById,
-    cancelSubscription, pauseSubscription, resumeSubscription, skipDay, unskipDay, reportDriverNoShow, getPlanDriverProfile,
+    cancelSubscription, pauseSubscription, resumeSubscription, skipDay, unskipDay, reportDriverNoShow, getPlanDriverProfile, getPlanLive,
 } from '../controller/users/user.subscription.controller.js';
 import { createTicket, getMyTickets, getTicketById, addMessage, getSupportConfig, rateTicket } from '../controller/users/user.support.controller.js';
 import {
     registerAsDriver, getMyDriverProfile, updateDriverProfile, uploadDriverDocument,
-    goOnline, goOffline, updateDriverLocation, getNearbyTrips, getMyEarnings,
+    goOnline, goOffline, updateDriverLocation, getNearbyTrips, getTripPool, getMyVerification, updateVerificationDetails, getMyEarnings,
     requestWithdrawal, getMyWithdrawals, getEarningsBreakdown,
 } from '../controller/users/user.driver.controller.js';
 import {
-    getSubscriptionSettings, updateSubscriptionSettings, getSubscriptionRuns, reportDayOff, cancelDayOff, reportRiderNoShow, sendEmergency,
+    getSubscriptionSettings, updateSubscriptionSettings, getSubscriptionRuns, reportDayOff, cancelDayOff, reportRiderNoShow, sendEmergency, markRideStop,
 } from '../controller/users/user.driverSubscription.controller.js';
 import { triggerEmergency, getMyEmergencies } from '../controller/users/user.emergency.controller.js';
-import { autocomplete as geoAutocomplete, placeDetails as geoPlaceDetails, directions as geoDirections } from '../controller/geo.controller.js';
+import { autocomplete as geoAutocomplete, placeDetails as geoPlaceDetails, directions as geoDirections, reverse as geoReverse } from '../controller/geo.controller.js';
 import { verifyDriverProfile } from '../middlewares/driver.middleware.js';
 import { createTripShare } from '../controller/users/user.share.controller.js';
 
@@ -69,6 +69,7 @@ userRouter.get('/demand', getDemandZones);
 userRouter.get('/geo/autocomplete', geoAutocomplete);
 userRouter.get('/geo/place', geoPlaceDetails);
 userRouter.get('/geo/directions', geoDirections);
+userRouter.get('/geo/reverse', geoReverse);
 userRouter.get('/trips', getTripHistory);
 userRouter.get('/trips/active', getActiveTrip); // before /trips/:id
 userRouter.get('/trips/:id', getTripById);
@@ -91,6 +92,7 @@ userRouter.post('/subscriptions/:id/skip', skipDay);
 userRouter.delete('/subscriptions/:id/skip', unskipDay);
 userRouter.post('/subscriptions/:id/driver-no-show', reportDriverNoShow);
 userRouter.get('/subscriptions/:id/drivers/:driverId', getPlanDriverProfile);
+userRouter.get('/subscriptions/:id/live', getPlanLive);
 
 // Support Tickets
 userRouter.get('/support/settings', getSupportConfig);
@@ -109,10 +111,13 @@ userRouter.post('/driver/register', registerAsDriver);
 userRouter.get('/driver', getMyDriverProfile);
 userRouter.put('/driver', updateDriverProfile);
 userRouter.post('/driver/documents', uploadDocument.single('document'), uploadDriverDocument);
+userRouter.get('/driver/verification', getMyVerification);
+userRouter.put('/driver/verification/:section', updateVerificationDetails);
 userRouter.put('/driver/go-online', goOnline);
 userRouter.put('/driver/go-offline', goOffline);
 userRouter.put('/driver/location', updateDriverLocation);
 userRouter.get('/driver/nearby-trips', getNearbyTrips);
+userRouter.get('/driver/trip-pool', getTripPool);
 userRouter.get('/driver/earnings', getMyEarnings);
 userRouter.get('/driver/earnings/breakdown', getEarningsBreakdown);
 userRouter.post('/driver/topup/initiate', verifyDriverProfile, initiateTopup('driver'));
@@ -127,6 +132,7 @@ userRouter.get('/driver/subscription-runs', verifyDriverProfile, getSubscription
 userRouter.post('/driver/subscription-day-off', verifyDriverProfile, reportDayOff);
 userRouter.delete('/driver/subscription-day-off', verifyDriverProfile, cancelDayOff);
 userRouter.post('/driver/subscription-no-show', verifyDriverProfile, reportRiderNoShow);
+userRouter.post('/driver/subscription-stop', verifyDriverProfile, markRideStop);
 userRouter.post('/driver/subscription-emergency', verifyDriverProfile, sendEmergency);
 
 export { userRouter };

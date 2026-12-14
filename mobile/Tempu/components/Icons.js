@@ -93,11 +93,11 @@ export function HomeIcon({ size = 22, color = colors.text }) {
   return <Ionicons name="home" size={size} color={color} />;
 }
 
-export function DocIcon({ size = 22, color = '#5c6fff' }) {
+export function DocIcon({ size = 22, color = colors.text }) {
   return <Ionicons name="document-text" size={size} color={color} />;
 }
 
-export function UserIcon({ size = 22, color = '#7a4d20' }) {
+export function UserIcon({ size = 22, color = colors.text }) {
   return <Ionicons name="person" size={size} color={color} />;
 }
 
@@ -105,7 +105,7 @@ export function CallIcon({ size = 16, color = colors.text }) {
   return <Ionicons name="call" size={size} color={color} />;
 }
 
-export function ChatIcon({ size = 16, color = '#5c6fff' }) {
+export function ChatIcon({ size = 16, color = colors.text }) {
   return <Ionicons name="chatbubble-ellipses" size={size} color={color} />;
 }
 
@@ -117,7 +117,7 @@ export function ShieldIcon({ size = 16, color = colors.text }) {
   return <Ionicons name="shield-checkmark" size={size} color={color} />;
 }
 
-export function ReceiptIcon({ size = 16, color = '#5c6fff' }) {
+export function ReceiptIcon({ size = 16, color = colors.text }) {
   return <Ionicons name="receipt" size={size} color={color} />;
 }
 
@@ -157,7 +157,7 @@ export function MenuIcon({ size = 24, color = colors.text }) {
   return <Ionicons name="menu" size={size} color={color} />;
 }
 
-export function BackpackIcon({ size = 28, color = '#5c6fff' }) {
+export function BackpackIcon({ size = 28, color = colors.text }) {
   return <MaterialCommunityIcons name="bag-personal" size={size} color={color} />;
 }
 
@@ -168,13 +168,13 @@ export function PackageIcon({ size = 28, color = '#7a4d20' }) {
 }
 
 export const PAYMENT_BRAND = {
-  cash: { bg: '#1f242b', accent: '#fff2e8', label: 'Cash', short: 'C' },
+  cash: { bg: colors.surfaceDark, accent: colors.primarySoft, label: 'Cash', short: 'C' },
   esewa: { bg: '#2c8f4a', accent: '#e0f4e6', label: 'eSewa', short: 'eS' },
   khalti: { bg: '#5c2d91', accent: '#ede4f7', label: 'Khalti', short: 'Kh' },
 };
 
 export function PaymentBadge({ id, size = 22 }) {
-  if (id === 'cash') return <CashIcon size={size} color="#1f242b" />;
+  if (id === 'cash') return <CashIcon size={size} color={colors.text} />;
   return <CardIcon size={size} color={id === 'khalti' ? '#5c2d91' : '#2c8f4a'} />;
 }
 

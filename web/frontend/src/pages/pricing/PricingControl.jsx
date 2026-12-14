@@ -34,6 +34,8 @@ function Dashboard({ initial }) {
     commissionPercent: c.commissionPercent,
     profitMarginPercent: c.profitMarginPercent,
     minPerKm: c.minPerKm,
+    fairPerKm: c.fairPerKm,
+    fareMode: c.fareMode,
     premium: c.premium,
     night: c.night,
     demand: c.demand,

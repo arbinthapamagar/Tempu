@@ -32,11 +32,12 @@ export default class ErrorBoundary extends Component {
   }
 }
 
+// Plain literals (theme values) so this still renders if the theme breaks.
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#ffffff', padding: 24, justifyContent: 'center', gap: 16 },
-  title: { fontSize: 20, fontWeight: '700', color: '#000000' },
-  box: { maxHeight: 200, backgroundColor: '#f4f4f4', borderRadius: 12, padding: 12 },
-  msg: { fontFamily: 'monospace', fontSize: 12, color: '#b00020' },
-  btn: { backgroundColor: '#000000', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  root: { flex: 1, backgroundColor: '#FBF8F4', padding: 24, justifyContent: 'center', gap: 16 },
+  title: { fontSize: 20, fontWeight: '700', color: '#1A1714' },
+  box: { maxHeight: 200, backgroundColor: '#F4EFE9', borderRadius: 14, padding: 14 },
+  msg: { fontFamily: 'monospace', fontSize: 12, color: '#BA1A1A' },
+  btn: { backgroundColor: '#F26522', borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
   btnText: { color: '#ffffff', fontWeight: '700', fontSize: 16 },
 });

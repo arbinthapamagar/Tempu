@@ -13,12 +13,15 @@ import { uploadOnCloudinary } from '../../utils/cloudinary.js';
 import { sendEmail } from '../../config/sendEmail.js';
 import { currentDispatchRadius, maxDispatchRadius, compatibleTypes, metresBetween } from '../../config/dispatch.js';
 import { welcomeDriverTemplate } from '../../utils/welcomeEmailTemplate.js';
-import { driverCancelStanding } from '../../utils/standingService.js';
+import { driverCancelStanding, currentDemand } from '../../utils/standingService.js';
+import { surgeAt } from '../../utils/demand.js';
+import { POOL_KM } from '../../config/dispatch.js';
 import { levelFor } from '../../utils/levels.js';
 import mongoose from 'mongoose';
 import { blockMessage } from '../../utils/cancelPolicy.js';
 import { minTopup, topupBlockReason } from '../../utils/rideFee.js';
 import { loadDriverFee, feeInfo } from '../../utils/driverFeeConfig.js';
+import { sectionsFor, summary, resubmit, sectionForDoc, sectionsForFields } from '../../utils/driverVerification.js';
 
 
 const registerAsDriver = asyncHandler(async (req, res) => {
@@ -55,12 +58,16 @@ const registerAsDriver = asyncHandler(async (req, res) => {
     }
 
     if (existing) {
+        const changed = Object.keys(fields).filter((k) => String(existing[k] ?? '') !== String(fields[k] ?? ''));
         Object.assign(existing, fields, { status: 'pending' });
+        resubmit(existing, sectionsForFields(changed));
         await existing.save();
         return res.status(200).json(new apiResponse(200, existing, 'Driver application updated. Pending admin approval.'));
     }
 
-    const driver = await Driver.create({ userId: req.user._id, ...fields });
+    const driver = new Driver({ userId: req.user._id, ...fields });
+    resubmit(driver, ['vehicle', 'licence']);
+    await driver.save();
 
     await User.findByIdAndUpdate(req.user._id, { driverProfile: driver._id, role: 'driver' });
 
@@ -133,8 +140,70 @@ const uploadDriverDocument = asyncHandler(async (req, res) => {
         },
         { upsert: true, new: true }
     );
+    // A new file sends its section back for review.
+    resubmit(driver, [sectionForDoc(type)]);
+    await driver.save();
 
     return res.status(201).json(new apiResponse(201, document, 'Document uploaded. Pending review.'));
+});
+
+// Sign-up checklist: every section with its status and the admin's reason.
+const getMyVerification = asyncHandler(async (req, res) => {
+    const driver = await Driver.findOne({ userId: req.user._id });
+    if (!driver) throw new apiError(404, 'Driver profile not found');
+    const documents = await Document.find({ driverId: driver._id }).lean();
+    const sections = sectionsFor(driver, documents);
+    return res.status(200).json(new apiResponse(200, { status: driver.status, sections, summary: summary(sections) }, 'Verification'));
+});
+
+// Fix the vehicle or licence details (e.g. after the admin rejected them).
+const DETAIL_FIELDS = {
+    vehicle: ['vehicleType', 'vehicleModel', 'vehiclePlate', 'vehicleColor', 'vehicleYear'],
+    licence: ['licenseNumber', 'licenseExpiry'],
+};
+const updateVerificationDetails = asyncHandler(async (req, res) => {
+    const key = req.params.section;
+    const allowed = DETAIL_FIELDS[key];
+    if (!allowed) throw new apiError(400, 'Only vehicle or licence details can be changed here');
+    const driver = await Driver.findOne({ userId: req.user._id });
+    if (!driver) throw new apiError(404, 'Driver profile not found');
+    if (driver.status === 'approved' && driver.verification?.[key]?.status !== 'rejected') {
+        throw new apiError(400, 'Your account is approved. Contact support to change these details.');
+    }
+    const body = req.body || {};
+    const next = {};
+    for (const f of allowed) {
+        if (body[f] === undefined) continue;
+        let v = body[f] === '' ? null : body[f];
+        if (f === 'vehiclePlate' && v) v = String(v).trim().toUpperCase();
+        if (['vehicleModel', 'vehicleColor', 'licenseNumber'].includes(f) && v) v = String(v).trim();
+        if (f === 'vehicleYear' && v != null) {
+            v = parseInt(v, 10);
+            if (!Number.isFinite(v) || v < 1980 || v > new Date().getFullYear() + 1) throw new apiError(400, 'Enter a real vehicle year');
+        }
+        if (f === 'licenseExpiry' && v) {
+            v = new Date(v);
+            if (Number.isNaN(v.getTime())) throw new apiError(400, 'Enter the licence expiry as YYYY-MM-DD');
+        }
+        if (f === 'vehicleType' && !['bike', 'scooter', 'tuktuk', 'tuktuk_delivery', 'comfort'].includes(v)) throw new apiError(400, 'Choose a vehicle type');
+        next[f] = v;
+    }
+    for (const f of ['vehicleType', 'vehiclePlate', 'licenseNumber', 'licenseExpiry']) {
+        if (f in next && !next[f]) throw new apiError(400, `${f} is required`);
+    }
+    const other = { _id: { $ne: driver._id } };
+    if (next.vehiclePlate && await Driver.exists({ vehiclePlate: next.vehiclePlate, ...other })) {
+        throw new apiError(409, 'This vehicle plate is already registered to another driver');
+    }
+    if (next.licenseNumber && await Driver.exists({ licenseNumber: next.licenseNumber, ...other })) {
+        throw new apiError(409, 'This license number is already registered to another driver');
+    }
+    Object.assign(driver, next);
+    resubmit(driver, [key]);
+    await driver.save();
+    const documents = await Document.find({ driverId: driver._id }).lean();
+    const sections = sectionsFor(driver, documents);
+    return res.status(200).json(new apiResponse(200, { status: driver.status, sections, summary: summary(sections) }, 'Sent for review'));
 });
 
 const goOnline = asyncHandler(async (req, res) => {
@@ -237,8 +306,14 @@ const getNearbyTrips = asyncHandler(async (req, res) => {
         })
         .slice(0, 20);
 
+    const trips = await withRequestInfo(visible);
+    return res.status(200).json(new apiResponse(200, trips, 'Nearby trips fetched'));
+});
+
+// Rider info, km and rider level for request cards (nearby list and pool).
+async function withRequestInfo(list) {
     // Aggregation returns plain docs — populate the rider fields the app needs.
-    const trips = await Trip.populate(visible, { path: 'userId', select: 'name rating avatarUrl' });
+    const trips = await Trip.populate(list, { path: 'userId', select: 'name rating avatarUrl' });
 
     // Distances for the request card: driver to pickup, and pickup to drop-off
     // (A to B). Older trips may have no stored distance, so work it out.
@@ -260,8 +335,48 @@ const getNearbyTrips = asyncHandler(async (req, res) => {
         const byId = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));
         trips.forEach((t) => { t.riderLevel = levelFor(byId[String(t.userId?._id || t.userId)] || 0).id; });
     }
+    return trips;
+}
 
-    return res.status(200).json(new apiResponse(200, trips, 'Nearby trips fetched'));
+// Demand tab: every open request within POOL_KM, not only the ones the
+// widening ring has sent to this driver. forYou = already sent to them.
+// Busy areas and the nearest come first. Drivers can bid on any of them.
+const getTripPool = asyncHandler(async (req, res) => {
+    const { longitude, latitude } = req.query;
+    if (!longitude || !latitude) throw new apiError(400, 'Longitude and latitude are required');
+    const driver = await Driver.findOne({ userId: req.user._id });
+    if (!driver) throw new apiError(404, 'Driver profile not found');
+    if (driver.status !== 'approved') throw new apiError(403, 'Driver account not approved');
+    if (driver.isOnRide) return res.status(200).json(new apiResponse(200, [], 'You are on a ride'));
+
+    const driverCoords = [parseFloat(longitude), parseFloat(latitude)];
+    const candidates = await Trip.aggregate([
+        {
+            $geoNear: {
+                near: { type: 'Point', coordinates: driverCoords },
+                key: 'pickup.location',
+                distanceField: 'distanceMeters',
+                maxDistance: POOL_KM * 1000,
+                spherical: true,
+                query: { status: 'pending', vehicleType: { $in: compatibleTypes(driver.vehicleType) } },
+            },
+        },
+        { $limit: 60 },
+    ]);
+    const now = Date.now();
+    const zones = await currentDemand();
+    const open = candidates
+        .filter((t) => currentDispatchRadius(t.vehicleType, t.createdAt, now) !== null)
+        .map((t) => {
+            const ring = currentDispatchRadius(t.vehicleType, t.createdAt, now);
+            const [lng, lat] = t.pickup.location.coordinates;
+            const zone = zones.find((z) => surgeAt([z], { lat, lng }) > 1);
+            return { ...t, forYou: t.distanceMeters <= ring, demand: zone ? { multiplier: zone.multiplier, tier: zone.tier } : null };
+        })
+        .sort((a, b) => (b.forYou - a.forYou) || ((b.demand?.multiplier || 1) - (a.demand?.multiplier || 1)) || (a.distanceMeters - b.distanceMeters))
+        .slice(0, 30);
+    const trips = await withRequestInfo(open);
+    return res.status(200).json(new apiResponse(200, trips, 'Ride pool'));
 });
 
 const getMyEarnings = asyncHandler(async (req, res) => {
@@ -530,6 +645,6 @@ const getMyWithdrawals = asyncHandler(async (req, res) => {
 
 export {
     registerAsDriver, getMyDriverProfile, updateDriverProfile, uploadDriverDocument,
-    goOnline, goOffline, updateDriverLocation, getNearbyTrips, getMyEarnings,
+    goOnline, goOffline, updateDriverLocation, getNearbyTrips, getTripPool, getMyVerification, updateVerificationDetails, getMyEarnings,
     requestWithdrawal, getMyWithdrawals, getEarningsBreakdown,
 };

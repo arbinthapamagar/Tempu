@@ -4,6 +4,8 @@
 import { metresBetween } from '../config/dispatch.js';
 import { levelFor } from './levels.js';
 
+import { POOL, fitsPool } from './poolRoute.js';
+
 const NEPAL_TZ = 'Asia/Kathmandu';
 
 // "YYYY-MM-DD" for a moment, in Nepal time.
@@ -149,9 +151,52 @@ export function timesClash(a, b, windowMin = 45) {
     return ta.some((x) => tb.some((y) => Math.abs(x - y) < windowMin));
 }
 
-// First plan in `others` that clashes with `plan`, or null.
-export function clashWith(plan, others) {
-    return (others || []).find((o) => String(o._id) !== String(plan._id) && timesClash(plan, o)) || null;
+// One leg of a plan as a pool rider. leg 'go' = pickup -> drop-off at
+// pickupTime; 'back' = drop-off -> pickup at dropoffTime.
+export function legRider(plan, leg) {
+    const a = plan.pickup?.location?.coordinates;
+    const b = plan.dropoff?.location?.coordinates;
+    if (!a || !b) return null;
+    return { id: String(plan._id), pickup: leg === 'go' ? a : b, dropoff: leg === 'go' ? b : a };
+}
+
+// First plan in `others` that this driver can't do together with `plan`,
+// or null. Rides close in time (POOL.windowMin) can share the vehicle when
+// every rider's detour stays small and seats allow; other rides within the
+// clash window still clash.
+export function clashWith(plan, others, { capacity = 4 } = {}) {
+    const list = (others || []).filter((o) => String(o._id) !== String(plan._id) && timesClash(plan, o));
+    if (!list.length) return null;
+    const legs = [['go', 'pickupTime'], ['back', 'dropoffTime']];
+    const sharesDay = (o) => {
+        const da = plan.days?.length ? plan.days : [0, 1, 2, 3, 4, 5, 6];
+        const db = o.days?.length ? o.days : [0, 1, 2, 3, 4, 5, 6];
+        return da.some((d) => db.includes(d));
+    };
+    const near = (x, y, w) => x != null && y != null && Math.abs(x - y) < w;
+    for (const o of list) {
+        if (!sharesDay(o)) continue;
+        for (const [leg, f] of legs) {
+            for (const [leg2, f2] of legs) {
+                const t1 = minutesOf(plan[f]);
+                const t2 = minutesOf(o[f2]);
+                if (!near(t1, t2, 45)) continue;
+                // Different direction, or not close enough in time to ride together.
+                if (leg !== leg2 || !near(t1, t2, POOL.windowMin + 1)) return o;
+            }
+        }
+    }
+    // Same-direction rides close in time: check the whole group fits.
+    for (const [leg, f] of legs) {
+        const t = minutesOf(plan[f]);
+        const group = list.filter((o) => sharesDay(o) && minutesOf(o[f]) != null && Math.abs(minutesOf(o[f]) - t) <= POOL.windowMin);
+        if (!group.length) continue;
+        const me = legRider(plan, leg);
+        const riders = group.map((o) => legRider(o, leg));
+        if (!me || riders.some((r) => !r)) return group[0];
+        if (!fitsPool(riders, me, { capacity }).ok) return group[0];
+    }
+    return null;
 }
 
 // ---- Passenger skip days and no-shows ----

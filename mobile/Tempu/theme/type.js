@@ -34,7 +34,13 @@ export const type = {
   price: { fontSize: 20, fontFamily: fonts.bodyBold },
   dataLabel: { fontSize: 13, fontFamily: fonts.body },
   micro: { fontSize: 12, fontFamily: fonts.bodySemibold },
-  // Section / field label. Sentence case in the body face — the old
-  // tracked-out mono caps read as template chrome.
-  eyebrow: { fontSize: 13, fontFamily: fonts.bodySemibold },
+  // Section title: small uppercase, tracked, muted.
+  eyebrow: {
+    fontSize: 11.5,
+    fontFamily: fonts.bodyBold,
+    letterSpacing: 0.9,
+    textTransform: 'uppercase',
+  },
+  // Form field label, sentence case.
+  label: { fontSize: 13, fontFamily: fonts.bodySemibold },
 };

@@ -5,6 +5,7 @@ import { computeStandardFare, fareMultipliers, nepalHour, minPerKmOf, DEFAULT_MI
 
 // Today's local pricing: cost-based Tempu rate is only ~Rs 4.5/km.
 const config = {
+    fareMode: 'cost',
     electricityCost: 17, vatPercent: 13, commissionPercent: 10, profitMarginPercent: 20,
     premium: { multiplier: 1, applyToAllCities: true }, timeSlots: [],
     vehicles: { tuktuk: { efficiency: 12, maintenancePerKm: 2, baseFare: 30 } },
@@ -38,6 +39,7 @@ test('a rate already above the minimum is not lowered', () => {
 // Night rate, rain boost, demand tiers and the combined cap.
 // Flat config so the per-km rate is exactly the Rs 15 floor; no VAT.
 const flat = {
+    fareMode: 'cost',
     electricityCost: 17, vatPercent: 0, commissionPercent: 10, profitMarginPercent: 20,
     premium: { multiplier: 1, label: 'Normal', applyToAllCities: true }, timeSlots: [],
     vehicles: { tuktuk: { efficiency: 12, maintenancePerKm: 2, baseFare: 30 } },
@@ -90,4 +92,47 @@ test('demand tiers and the combined cap', () => {
     assert.equal(fare(cfg, { hour: 23, surge: 2 }), 30 + 450);
     assert.equal(fare({ ...cfg, maxCombinedMultiplier: 2.5 }, { hour: 23, surge: 2 }), 30 + 375);
     assert.deepEqual(fareMultipliers(flat, { hour: 12 }), { night: 1, weather: null, demand: 1, combined: 1, capped: false });
+});
+
+import { computeFairFare, fairPerKmOf, DEFAULT_FAIR_PER_KM } from '../src/utils/fareCalc.js';
+
+test('fair price: Rs 10 per km by default, longer trips cost more', () => {
+    const cfg = { premium: { multiplier: 1 }, timeSlots: [], night: { enabled: false } };
+    assert.equal(DEFAULT_FAIR_PER_KM, 10);
+    assert.equal(computeStandardFare(cfg, { vehicleType: 'tuktuk', distanceKm: 9.8, hour: 12 }), 98);
+    assert.equal(computeStandardFare(cfg, { vehicleType: 'scooter', distanceKm: 3, hour: 12 }), 30);
+    assert.equal(computeStandardFare(cfg, { vehicleType: 'tuktuk_delivery', distanceKm: 0.4, hour: 12 }), 10); // 1 km minimum
+    assert.ok(computeFairFare(cfg, { vehicleType: 'tuktuk', distanceKm: 12, hour: 12 }) > computeFairFare(cfg, { vehicleType: 'tuktuk', distanceKm: 6, hour: 12 }));
+});
+
+test('fair price: admin rate, per-vehicle rate and night x1.3', () => {
+    assert.equal(fairPerKmOf({ fairPerKm: 12 }, 'tuktuk'), 12);
+    assert.equal(fairPerKmOf({ fairPerKm: 12, vehicles: { scooter: { fairPerKm: 8 } } }, 'scooter'), 8);
+    const cfg = { premium: { multiplier: 1 }, timeSlots: [] };
+    assert.equal(computeStandardFare(cfg, { vehicleType: 'tuktuk', distanceKm: 10, hour: 22 }), 130);
+});
+
+import { mapNominatimReverse, mapGoogleReverse } from '../src/controller/geo.controller.js';
+
+test('exact place name: prefers a named place, then road, then area', () => {
+    assert.deepEqual(mapNominatimReverse({ name: 'Bhatbhateni Supermarket', address: { road: 'Tangal Marg', suburb: 'Naxal', city: 'Kathmandu' } }),
+        { name: 'Bhatbhateni Supermarket', address: 'Bhatbhateni Supermarket, Tangal Marg, Naxal' });
+    assert.equal(mapNominatimReverse({ address: { road: 'Ring Road', suburb: 'Sinamangal' } }).name, 'Ring Road');
+    const g = mapGoogleReverse({ results: [
+        { types: ['route'], formatted_address: 'Ring Rd, Kathmandu 44600, Nepal', address_components: [] },
+        { types: ['point_of_interest'], formatted_address: 'Tribhuvan International Airport, Ring Rd, Kathmandu 44600, Nepal', address_components: [{ long_name: 'Tribhuvan International Airport', types: ['point_of_interest'] }] },
+    ] });
+    assert.equal(g.name, 'Tribhuvan International Airport');
+    assert.equal(g.address, 'Tribhuvan International Airport, Ring Rd, Kathmandu');
+});
+
+test('exact place name: a business far from the point is not used', () => {
+    const pt = { lat: 27.6969, lng: 85.3459 };
+    const data = { results: [
+        { types: ['point_of_interest', 'establishment'], formatted_address: 'Aakasbhairab Airlines, Dhumbarahi Marg, Kathmandu 44600, Nepal',
+            geometry: { location: { lat: 27.7005, lng: 85.3459 } }, address_components: [{ long_name: 'Aakasbhairab Airlines', types: ['point_of_interest'] }] },
+        { types: ['route'], formatted_address: 'Sinamangal Rd, Kathmandu 44600, Nepal', geometry: { location: { lat: 27.6969, lng: 85.3460 } }, address_components: [] },
+    ] };
+    assert.equal(mapGoogleReverse(data, pt).name, 'Sinamangal Rd');
+    assert.equal(mapGoogleReverse(data, { lat: 27.7005, lng: 85.3459 }).name, 'Aakasbhairab Airlines');
 });

@@ -35,11 +35,11 @@ const getSubscriptionDriverMatches = asyncHandler(async (req, res) => {
     const date = isDateString(req.query?.date) ? req.query.date : null;
     // Plans each driver already drives, to spot two rides at the same time.
     const busy = await Subscription.find({ status: { $in: ['active', 'paused'] }, primaryDriver: { $in: drivers.map((d) => d._id) }, _id: { $ne: plan._id } })
-        .select('primaryDriver days pickupTime dropoffTime pickup.address dropoff.address').lean();
+        .select('primaryDriver days pickupTime dropoffTime pickup dropoff').lean();
     // Also drivers covering another plan that day.
     if (date) {
         const covering = await Subscription.find({ status: 'active', _id: { $ne: plan._id }, dayCovers: { $elemMatch: { date, coverDriver: { $in: drivers.map((d) => d._id) } } } })
-            .select('dayCovers days pickupTime dropoffTime pickup.address dropoff.address').lean();
+            .select('dayCovers days pickupTime dropoffTime pickup dropoff').lean();
         covering.forEach((p) => busy.push({ ...p, primaryDriver: p.dayCovers.find((c) => c.date === date).coverDriver }));
     }
     const busyOf = (id) => busy.filter((b) => String(b.primaryDriver) === String(id));
@@ -62,7 +62,7 @@ const getSubscriptionDriverMatches = asyncHandler(async (req, res) => {
             const s = scoreDriver(d, plan, loadOf[String(d._id)] || 0)
                 || (standby ? { km: null, routeLabel: 'Standby in this area', load: loadOf[String(d._id)] || 0, maxRiders: d.subscriptionWork?.maxRiders || 4, score: 0 } : null);
             if (!s) return null;
-            const c = clashWith(plan, sameDay(busyOf(d._id)));
+            const c = clashWith(plan, sameDay(busyOf(d._id)), { capacity: d.vehicleCapacity || 4 });
             return {
                 driverId: d._id,
                 name: d.userId?.name,
@@ -164,7 +164,7 @@ const setSubscriptionDayCover = asyncHandler(async (req, res) => {
     if (!offDriver) throw new apiError(400, 'Assign a main driver to this plan first');
     if (String(offDriver) === String(driver._id)) throw new apiError(400, 'Pick a driver other than the one who is off');
     // Warn (don't block) when this driver already has a ride at that time.
-    const theirs = await Subscription.find({ status: 'active', _id: { $ne: plan._id }, primaryDriver: driver._id }).select('days pickupTime dropoffTime pickup.address dropoff.address').lean();
+    const theirs = await Subscription.find({ status: 'active', _id: { $ne: plan._id }, primaryDriver: driver._id }).select('days pickupTime dropoffTime pickup dropoff').lean();
     const clash = clashWith(plan, theirs.filter((t) => runsOn(t, date)));
     const coverName = (await Driver.findById(driver._id).populate('userId', 'name'))?.userId?.name || 'driver';
     addHistory(plan, { action: `${date}: ${coverName} covers (picked by admin)`, by: 'admin', byName: req.admin.name });

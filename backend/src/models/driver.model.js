@@ -116,6 +116,10 @@ const driverSchema = new mongoose.Schema(
             },
         ],
 
+        // Review of each sign-up section (see utils/driverVerification.js):
+        // { selfie: { status: pending|approved|rejected, reason, at, by, submittedAt }, ... }
+        verification: { type: mongoose.Schema.Types.Mixed, default: {} },
+
         documents: {
             licenseImage: { type: String, default: null },
             citizenshipImage: { type: String, default: null },

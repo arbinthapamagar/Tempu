@@ -13,6 +13,7 @@ import { userApi } from '../../api/user.api';
 import { colors, radius, spacing, type } from '../../theme';
 import { Button, Chip, FormField } from '../../components/ui';
 import PlacePicker from './PlacePicker';
+import PlanPitch from './PlanPitch';
 import TimePicker from './TimePicker';
 
 export const PURPOSES = {
@@ -30,7 +31,7 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
 const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 
-export default function PlanSignup({ onDone, onCancel }) {
+export default function PlanSignup({ onDone, onCancel, showPitch = true }) {
   const [purpose, setPurpose] = useState('school');
   const [from, setFrom] = useState(null);
   const [to, setTo] = useState(null);
@@ -122,13 +123,15 @@ export default function PlanSignup({ onDone, onCancel }) {
         </Pressable>
       </View>
 
+      {showPitch ? <PlanPitch style={{ marginTop: spacing.sm }} /> : null}
+
       <Text style={styles.section}>What is it for?</Text>
       <View style={styles.purposeRow}>
         {Object.entries(PURPOSES).map(([id, item]) => {
           const active = purpose === id;
           return (
             <Pressable key={id} style={[styles.purpose, active && styles.purposeActive]} onPress={() => setPurpose(id)}>
-              <Ionicons name={item.icon} size={22} color={active ? '#fff' : colors.text} />
+              <Ionicons name={item.icon} size={22} color={active ? colors.primary : colors.text} />
               <Text style={[styles.purposeText, active && styles.purposeTextActive]}>{item.label}</Text>
             </Pressable>
           );
@@ -206,13 +209,20 @@ export default function PlanSignup({ onDone, onCancel }) {
         ) : quote ? (
           <>
             <Text style={styles.price}>Rs {quote.monthlyPrice?.toLocaleString()}<Text style={styles.per}> / month</Text></Text>
-            <Text style={styles.priceSub}>
-              ({quote.ridesPerMonth} rides, Rs {quote.perRide?.toLocaleString()} per ride, {quote.discountPercent}% off)
-            </Text>
-            {quote.fullPrice > quote.monthlyPrice && (
-              <Text style={styles.priceSub}>Paying per ride: Rs {quote.fullPrice.toLocaleString()}</Text>
+            {quote.ridesPerMonth > 0 && (
+              <Text style={styles.perRide}>≈ Rs {Math.round(quote.monthlyPrice / quote.ridesPerMonth).toLocaleString()} per ride</Text>
             )}
-            <Text style={styles.priceSub}>Distance {quote.distanceKm} km</Text>
+            {quote.fullPrice > quote.monthlyPrice && (
+              <View style={styles.save}>
+                <Ionicons name="pricetag-outline" size={14} color={colors.success} />
+                <Text style={styles.saveText}>
+                  You save Rs {(quote.fullPrice - quote.monthlyPrice).toLocaleString()} a month vs paying ride by ride (Rs {quote.fullPrice.toLocaleString()})
+                </Text>
+              </View>
+            )}
+            <Text style={styles.priceSub}>
+              {[`${quote.ridesPerMonth} rides`, `${quote.daysPerMonth} days`, quote.distanceKm != null ? `${quote.distanceKm} km` : null].filter(Boolean).join(' · ')}
+            </Text>
           </>
         ) : quoteError ? (
           <Text style={styles.error}>{quoteError}</Text>
@@ -229,33 +239,39 @@ export default function PlanSignup({ onDone, onCancel }) {
 const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { ...type.h1, color: colors.text },
-  cancel: { ...type.bodyBold, color: colors.primary },
-  section: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.md },
+  cancel: { ...type.bodyBold, color: colors.textMuted },
+  section: { ...type.eyebrow, color: colors.textMuted, marginTop: spacing.xxl, marginBottom: spacing.md },
   purposeRow: { flexDirection: 'row', gap: spacing.sm },
   purpose: {
-    flex: 1, alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.md,
-    borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+    flex: 1, alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.lg,
+    borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
   },
-  purposeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  purposeActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   purposeText: { ...type.small, color: colors.text },
-  purposeTextActive: { color: '#fff' },
+  purposeTextActive: { color: colors.primaryDark },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   switchLabel: { ...type.bodyBold, color: colors.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   dayRow: { flexDirection: 'row', gap: 6 },
-  day: { flex: 1, height: 40, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  dayOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  day: { flex: 1, height: 42, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dayOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   dayText: { ...type.caption, color: colors.text },
-  dayTextOn: { color: '#fff' },
+  dayTextOn: { color: colors.primaryDark },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md },
   stepBtn: { width: 36, height: 36, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   dateText: { ...type.bodyBold, color: colors.text },
   priceCard: {
-    marginTop: spacing.xl, padding: spacing.lg, borderRadius: radius.md,
+    marginTop: spacing.xl, padding: spacing.xl, borderRadius: radius.xl,
     backgroundColor: colors.primarySoft, alignItems: 'center', gap: spacing.xs,
   },
-  price: { color: colors.text, fontSize: 28, fontFamily: type.display.fontFamily, letterSpacing: -0.5 },
+  price: { color: colors.primary, fontSize: 30, fontFamily: type.display.fontFamily, letterSpacing: -0.5 },
   per: { ...type.caption, color: colors.textMuted },
   priceSub: { ...type.small, color: colors.textMuted, textAlign: 'center' },
+  perRide: { ...type.bodyBold, color: colors.text },
+  save: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginVertical: spacing.xs,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.successSoft,
+  },
+  saveText: { ...type.caption, color: colors.success, flexShrink: 1 },
   error: { ...type.small, color: colors.danger, textAlign: 'center' },
 });

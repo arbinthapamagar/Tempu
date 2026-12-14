@@ -35,7 +35,7 @@ import { STATUS_TOP_PAD } from './theme';
 import useBackHandler, { BACK_DEPTH } from './utils/useBackHandler';
 import { fonts } from './theme/type';
 
-// App is a white (Uber-style light) theme, so the status bar needs dark icons.
+// Light cream theme, so the status bar needs dark icons.
 const STATUS_BAR_STYLE = 'dark-content';
 
 // Titles shown in the top bar next to the hamburger, per active nav tab.
@@ -370,12 +370,12 @@ const styles = StyleSheet.create({
   topbar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
+    gap: 10,
+    paddingHorizontal: 12,
     paddingTop: STATUS_TOP_PAD + 6,
-    paddingBottom: 10,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
+    paddingBottom: 8,
+    backgroundColor: colors.background,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   menuBtn: {
@@ -385,5 +385,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  topbarTitle: { flex: 1, fontSize: 18, fontFamily: fonts.bodyBold, color: colors.text },
+  topbarTitle: { flex: 1, fontSize: 19, fontFamily: fonts.displayBold, color: colors.text, letterSpacing: -0.2 },
 });

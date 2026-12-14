@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
     aspectRatio: 1,
     borderWidth: 1.5,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 14,
     textAlign: 'center',
     fontSize: 24,
     fontFamily: fonts.displayBold,
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   boxFilled: {
-    borderColor: colors.primary,
+    borderColor: colors.text,
   },
   boxError: {
     borderColor: colors.danger,

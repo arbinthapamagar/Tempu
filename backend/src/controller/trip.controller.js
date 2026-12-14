@@ -17,6 +17,8 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { supportsTransactions } from '../utils/transactions.js';
 import { canTransition, startSource, arrivalChange } from '../utils/tripFlow.js';
 
+import { roadKm } from '../utils/roadDistance.js';
+
 const MIN_TRIP_METRES = 300;
 
 const createTrip = asyncHandler(async (req, res) => {
@@ -43,6 +45,9 @@ const createTrip = asyncHandler(async (req, res) => {
         throw new apiError(400, `Pickup and drop-off are ${Math.round(metres / 1000)} km apart. Tempu rides are within the city, so check your pickup location.`);
     }
 
+    // Fare and trip km use the road distance A -> B (same cached value as the quote).
+    const road = await roadKm(pickup.location.coordinates, dropoff.location.coordinates);
+
     // Cancelled too many accepted rides lately -> short block.
     const standing = await customerCancelStanding(req.user._id);
     if (standing.blocked) throw new apiError(403, blockMessage(standing, 'customer'));
@@ -53,7 +58,7 @@ const createTrip = asyncHandler(async (req, res) => {
     if (pricing) {
         const [lng0, lat0] = pickup.location.coordinates.map(Number);
         const surge = await surgeForPickup({ lat: lat0, lng: lng0 });
-        const standard = computeStandardFare(pricing, { vehicleType, distanceKm: metres / 1000, surge });
+        const standard = computeStandardFare(pricing, { vehicleType, distanceKm: road.km, surge });
         if (standard && parseFloat(offeredPrice) < standard) {
             throw new apiError(400, `Your bid must be at least NPR ${standard} (the standard fare). You can offer more, not less.`);
         }
@@ -81,7 +86,7 @@ const createTrip = asyncHandler(async (req, res) => {
         dropoff,
         // A-to-B km, so drivers can see the trip length and Rs per km.
         // Worked out here, not taken from the app, so it can't be faked.
-        distance: Math.round(metres) / 1000,
+        distance: road.km,
         duration: duration || null,
     });
 

@@ -264,10 +264,10 @@ function CallScreen({ ticketId }, ref) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#0a0e0c', zIndex: 100 },
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.surfaceDark, zIndex: 100 },
   remote: { flex: 1 },
   remotePlaceholder: { backgroundColor: '#11151300', alignItems: 'center', justifyContent: 'center' },
-  local: { position: 'absolute', width: 110, height: 150, right: 16, bottom: 120, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.3)' },
+  local: { position: 'absolute', width: 110, height: 150, right: 16, bottom: 120, borderRadius: 16, borderWidth: 2, borderColor: 'rgba(255,255,255,0.3)' },
   statusBox: { position: 'absolute', top: '40%', left: 0, right: 0, alignItems: 'center' },
   statusTitle: { ...type.h2, color: '#fff' },
   statusSub: { ...type.body, color: 'rgba(255,255,255,0.6)', textTransform: 'capitalize', marginTop: 4 },

@@ -197,8 +197,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 28 : 12,
-    paddingBottom: 16,
-    backgroundColor: colors.surface,
+    paddingBottom: 12,
+    backgroundColor: colors.background,
   },
   brand: {
     height: 30,
@@ -208,25 +208,25 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   scroll: {
     flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 40,
+    paddingHorizontal: 24,
+    paddingTop: 32,
     paddingBottom: 40,
   },
 
-  hero: { marginBottom: 40 },
+  hero: { marginBottom: 32 },
   welcome: {
     fontFamily: fonts.displayBold,
     fontSize: 28,
     lineHeight: 36,
-    letterSpacing: -0.3,
-    color: colors.primary,
+    letterSpacing: -0.5,
+    color: colors.text,
     marginBottom: 8,
   },
   subtitle: {
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
 
-  form: { gap: 24 },
+  form: { gap: 20 },
   field: { gap: 8 },
   labelRow: {
     flexDirection: 'row',
@@ -245,19 +245,19 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fonts.bodySemibold,
-    fontSize: 12,
+    fontSize: 13,
     color: colors.textMuted,
   },
   forgot: {
     fontFamily: fonts.bodyBold,
     fontSize: 13,
-    color: colors.primary,
+    color: colors.text,
   },
 
   inputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 12,
@@ -274,16 +274,16 @@ const styles = StyleSheet.create({
   },
   prefixText: {
     fontFamily: fonts.bodyBold,
-    fontSize: 18,
-    color: colors.primary,
+    fontSize: 17,
+    color: colors.text,
   },
   input: {
     flex: 1,
     minWidth: 0,
-    paddingVertical: 16,
+    paddingVertical: 15,
     paddingLeft: 8,
     fontFamily: fonts.body,
-    fontSize: 18,
+    fontSize: 17,
     color: colors.text,
   },
 
@@ -296,25 +296,25 @@ const styles = StyleSheet.create({
 
   primaryButton: {
     backgroundColor: colors.primary,
-    paddingVertical: 18,
-    borderRadius: 12,
+    paddingVertical: 16,
+    borderRadius: 14,
     alignItems: 'center',
     marginTop: 8,
   },
   primaryButtonPressed: { backgroundColor: colors.primaryDark, transform: [{ scale: 0.98 }] },
   primaryButtonDisabled: { opacity: 0.6 },
   primaryButtonText: {
-    fontFamily: fonts.display,
-    fontSize: 20,
+    fontFamily: fonts.bodyBold,
+    fontSize: 16,
     color: '#ffffff',
   },
 
 
   createRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 24 },
-  footerText: { fontFamily: fonts.body, color: colors.textMuted, fontSize: 16 },
-  footerLink: { fontFamily: fonts.bodyBold, color: colors.primary, fontSize: 16 },
+  footerText: { fontFamily: fonts.body, color: colors.textMuted, fontSize: 15 },
+  footerLink: { fontFamily: fonts.bodyBold, color: colors.primaryDark, fontSize: 15 },
 
-  contactRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+  contactRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 8 },
   contactText: {
     fontFamily: fonts.bodySemibold,
     color: colors.textMuted,

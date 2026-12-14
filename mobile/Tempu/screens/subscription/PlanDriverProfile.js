@@ -204,7 +204,7 @@ function Reviews({ r }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
   back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { ...type.h2, color: colors.text },
   scroll: { padding: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.xxxl },
@@ -217,18 +217,18 @@ const styles = StyleSheet.create({
   name: { ...type.h1, color: colors.text },
   badges: { flexDirection: 'row', gap: spacing.sm, marginVertical: spacing.xs },
   levelPill: { paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.primarySoft },
-  levelText: { ...type.micro, color: colors.primary },
-  okPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(21,128,61,0.10)' },
+  levelText: { ...type.micro, color: colors.primaryDark },
+  okPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.successSoft },
   okText: { ...type.micro, color: colors.success },
   call: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' },
 
   stats: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl },
-  stat: { flex: 1, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
+  stat: { flex: 1, paddingVertical: spacing.lg, paddingHorizontal: spacing.sm, borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
   statValue: { ...type.h2, color: colors.text },
   statLabel: { ...type.micro, color: colors.textMuted, textAlign: 'center', marginTop: 2 },
 
   section: { ...type.eyebrow, color: colors.textMuted, marginBottom: spacing.sm },
-  card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, overflow: 'hidden' },
+  card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, overflow: 'hidden' },
   plate: { ...type.h2, color: colors.text },
   carPhoto: { width: 120, height: 84, borderRadius: radius.md, backgroundColor: colors.surfaceMuted },
   photoLabel: { ...type.micro, color: colors.textMuted, marginTop: 4 },

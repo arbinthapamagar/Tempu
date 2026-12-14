@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle, XCircle, Star, Car, FileText, TrendingUp, Eye, Wallet } from '@/components/ui/icons'
+import { ArrowLeft, CheckCircle, XCircle, Star, Car, FileText, TrendingUp, Eye, Wallet, AlertTriangle } from '@/components/ui/icons'
 import { Tabs } from '../../components/ui/Tabs'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -9,20 +9,24 @@ import { Input, Textarea } from '../../components/ui/Input'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { DataTable } from '../../components/shared/DataTable'
 import { DocumentLightbox } from '../../components/shared/DocumentLightbox'
+import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
+import { VerificationPanel } from './DriverVerification'
 import { Avatar } from '../../components/ui/Avatar'
 import { Badge } from '../../components/ui/Badge'
 import { TableSpinner } from '../../components/ui/Spinner'
 import { driversApi } from '../../api/drivers.api'
 import { documentsApi } from '../../api/documents.api'
 import { formatDate, formatCurrency, formatRelative } from '../../utils/format'
-import { isPdf, docTypeLabel } from '../../utils/documents'
+import { isPdfDoc, docTypeLabel, sortDocs, SECTION_STATUS } from '../../utils/documents'
 import toast from 'react-hot-toast'
 
 export default function DriverDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [activeTab, setActiveTab] = useState('profile')
+  // null until picked: defaults to Verification for pending/rejected drivers
+  const [activeTab, setActiveTab] = useState(null)
+  const [confirmForce, setConfirmForce] = useState(false)
   const [lightboxDoc, setLightboxDoc] = useState(null)
   const [showGrant, setShowGrant] = useState(false)
   const [rejectTarget, setRejectTarget] = useState(null) // doc pending rejection
@@ -39,22 +43,47 @@ export default function DriverDetail() {
     enabled: activeTab === 'documents',
   })
 
+  // Section and document changes affect both the driver and the flat docs list.
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['driver', id] })
+    qc.invalidateQueries({ queryKey: ['driver-docs', id] })
+    qc.invalidateQueries({ queryKey: ['drivers'] })
+  }
+
+  // status: 'approved' etc, or { status, force }
   const updateStatus = useMutation({
-    mutationFn: (status) => driversApi.updateStatus(id, status),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['driver', id] }); toast.success('Status updated') },
-    onError: (err) => toast.error(err?.message || 'Failed'),
+    mutationFn: (arg) => {
+      const { status, ...extra } = typeof arg === 'string' ? { status: arg } : arg
+      return driversApi.updateStatus(id, status, extra)
+    },
+    onSuccess: (res) => {
+      refresh()
+      setConfirmForce(false)
+      toast.success(res?.message || 'Status updated')
+    },
+    onError: (err) => toast.error(err?.message || 'Failed to update status', { duration: 6000 }),
+  })
+
+  const reviewSection = useMutation({
+    mutationFn: ({ section, body }) => driversApi.reviewSection(id, section, body),
+    onSuccess: (res, { body, done }) => {
+      refresh()
+      toast.success(res?.message || (body.action === 'approve' ? 'Section approved' : 'Section rejected'))
+      done?.()
+    },
+    onError: (err) => toast.error(err?.message || 'Failed to update section', { duration: 6000 }),
   })
 
   const verifyDoc = useMutation({
     mutationFn: (docId) => documentsApi.verify(docId),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['driver-docs', id] }); toast.success('Document verified') },
+    onSuccess: () => { refresh(); toast.success('Document verified') },
     onError: (err) => toast.error(err?.message || 'Failed'),
   })
 
   const rejectDoc = useMutation({
     mutationFn: ({ docId, reason }) => documentsApi.reject(docId, reason),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['driver-docs', id] })
+      refresh()
       toast.success('Document rejected')
       setRejectTarget(null)
       setRejectReason('')
@@ -74,9 +103,19 @@ export default function DriverDetail() {
 
   const driverPayload = driverRes?.data
   const driver = driverPayload?.driver || driverPayload
-  const docs = docsRes?.data || driverPayload?.documents || []
+  const docs = sortDocs(docsRes?.data || driverPayload?.documents || [])
+  const sections = driverPayload?.sections || []
+  const verification = driverPayload?.verification
+  const openSections = sections.filter((s) => s.status !== 'approved')
+  // Older API without sections: don't lock approval.
+  const sectionsLocked = !!verification && !verification.allApproved
+  const reviewing = ['pending', 'rejected'].includes(driver?.status)
+  const tab = activeTab || (reviewing && sections.length ? 'verification' : 'profile')
 
   const tabs = [
+    ...(sections.length
+      ? [{ value: 'verification', label: 'Verification', count: verification ? `${verification.approved}/${verification.total}` : undefined }]
+      : []),
     { value: 'profile', label: 'Profile' },
     { value: 'vehicle', label: 'Vehicle' },
     { value: 'documents', label: 'Documents' },
@@ -90,7 +129,7 @@ export default function DriverDetail() {
       render: (val, row) => (
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-lg bg-gray-50 border border-gray-100 overflow-hidden flex items-center justify-center shrink-0">
-            {row.fileUrl && !isPdf(row.fileUrl) ? (
+            {row.fileUrl && !isPdfDoc(row) ? (
               <img src={row.fileUrl} alt={val} className="h-full w-full object-cover" />
             ) : (
               <FileText className={`h-5 w-5 ${row.fileUrl ? 'text-orange-500' : 'text-gray-300'}`} />
@@ -182,8 +221,10 @@ export default function DriverDetail() {
                 icon={CheckCircle}
                 onClick={() => updateStatus.mutate('approved')}
                 loading={updateStatus.isPending}
+                disabled={sectionsLocked}
+                title={sectionsLocked ? `Approve every section first. Still open: ${openSections.map((s) => s.label).join(', ')}` : undefined}
               >
-                Approve
+                Approve driver
               </Button>
               <Button
                 variant="danger"
@@ -208,6 +249,30 @@ export default function DriverDetail() {
           )}
         </div>
       </div>
+
+      {driver.status === 'pending' && sectionsLocked && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border border-amber-200 bg-amber-50 px-4 py-2.5 mb-4 text-sm">
+          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+          <p className="flex-1 min-w-[240px] text-amber-800">
+            Approve every section before approving the driver. Still open:{' '}
+            {openSections.map((s, i) => (
+              <span key={s.key}>
+                {i > 0 && ', '}
+                <span className="font-medium">{s.label}</span>
+                <span className="text-amber-600"> ({SECTION_STATUS[s.status]?.label.toLowerCase() || s.status})</span>
+              </span>
+            ))}
+          </p>
+          {tab !== 'verification' && (
+            <button className="text-sm font-medium text-orange-600 hover:underline" onClick={() => setActiveTab('verification')}>
+              Review sections
+            </button>
+          )}
+          <button className="text-xs text-gray-500 hover:text-gray-800 underline" onClick={() => setConfirmForce(true)}>
+            Approve anyway
+          </button>
+        </div>
+      )}
 
       {/* Driver card */}
       <div className="bg-white border border-gray-200 p-4 mb-6">
@@ -248,10 +313,21 @@ export default function DriverDetail() {
       {/* Tabs */}
       <div className="bg-white border border-gray-200">
         <div className="px-6 pt-4">
-          <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
+          <Tabs tabs={tabs} active={tab} onChange={setActiveTab} />
         </div>
         <div className="p-4">
-          {activeTab === 'profile' && (
+          {tab === 'verification' && (
+            <VerificationPanel
+              sections={sections}
+              verification={verification}
+              onOpenDoc={setLightboxDoc}
+              busyKey={reviewSection.isPending ? reviewSection.variables?.section : null}
+              onApprove={(section) => reviewSection.mutate({ section, body: { action: 'approve' } })}
+              onReject={(section, body, done) => reviewSection.mutate({ section, body, done })}
+            />
+          )}
+
+          {tab === 'profile' && (
             <div className="grid grid-cols-2 gap-3">
               {[
                 { label: 'License Number', value: driver.licenseNumber },
@@ -269,7 +345,7 @@ export default function DriverDetail() {
             </div>
           )}
 
-          {activeTab === 'vehicle' && (
+          {tab === 'vehicle' && (
             <div className="grid grid-cols-2 gap-3">
               {[
                 { label: 'Vehicle Type', value: driver.vehicleType },
@@ -298,7 +374,7 @@ export default function DriverDetail() {
             </div>
           )}
 
-          {activeTab === 'documents' && (
+          {tab === 'documents' && (
             <div className="-mx-6 -mb-6">
               <DataTable
                 columns={docColumns}
@@ -311,7 +387,7 @@ export default function DriverDetail() {
             </div>
           )}
 
-          {activeTab === 'stats' && (
+          {tab === 'stats' && (
             <div className="grid grid-cols-2 gap-3">
               {[
                 { label: 'Total Rides Completed', value: driver.totalRides?.toLocaleString() || '0' },
@@ -362,6 +438,18 @@ export default function DriverDetail() {
           </div>
         </div>
       </Modal>
+
+      {/* Admin override: approve with sections still open */}
+      <ConfirmDialog
+        open={confirmForce}
+        onClose={() => setConfirmForce(false)}
+        onConfirm={() => updateStatus.mutate({ status: 'approved', force: true })}
+        loading={updateStatus.isPending}
+        variant="warning"
+        title="Approve anyway?"
+        message={`${openSections.length} of ${sections.length} sections are not approved yet (${openSections.map((s) => s.label).join(', ')}). The driver will be able to take rides.`}
+        confirmLabel="Approve driver"
+      />
 
       {/* Grant money modal */}
       <Modal open={showGrant} onClose={() => setShowGrant(false)} title="Grant Money to Driver" size="sm">

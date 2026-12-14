@@ -17,11 +17,11 @@ export default function Sheet({ children, tall = false, style }) {
 const styles = StyleSheet.create({
   sheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: spacing.xl + 2,
+    paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm + 2,
     paddingBottom: spacing.xxl + 4,
     ...shadow.sheet,
@@ -29,10 +29,10 @@ const styles = StyleSheet.create({
   tall: { maxHeight: '88%' },
   handle: {
     alignSelf: 'center',
-    width: 36,
+    width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#cdd2cd',
+    backgroundColor: colors.border,
     marginBottom: spacing.lg,
   },
 });

@@ -446,7 +446,7 @@ export default function ProfileScreen({ hideTitle, onBack, onSignOut, onOpenSubs
                 <Text style={styles.switchModeSub}>{DRIVER_CARD[ds].sub}</Text>
               </View>
             </View>
-            <Ionicons name="arrow-forward" size={18} color="#fff" />
+            <Ionicons name="arrow-forward" size={18} color={colors.primary} />
           </Pressable>
         )}
 
@@ -992,7 +992,7 @@ function SetOnMapButton({ onPress }) {
         onPress?.();
       }}
     >
-      <Ionicons name="map" size={16} color="#5c6fff" />
+      <Ionicons name="map" size={16} color={colors.text} />
       <Text style={styles.setOnMapText}>Set on map</Text>
     </Pressable>
   );
@@ -1167,15 +1167,15 @@ function ContactSupport({ close }) {
         Our team usually replies within 30 minutes.
       </Text>
       <Pressable style={styles.contactRow}>
-        <Ionicons name="call" size={20} color={colors.primary} />
+        <Ionicons name="call" size={20} color={colors.success} />
         <Text style={styles.contactLabel}>Call 16600-12345</Text>
       </Pressable>
       <Pressable style={styles.contactRow}>
-        <Ionicons name="mail" size={20} color="#5c6fff" />
+        <Ionicons name="mail" size={20} color={colors.text} />
         <Text style={styles.contactLabel}>support@tempu.com</Text>
       </Pressable>
       <Pressable style={styles.contactRow}>
-        <Ionicons name="chatbubbles" size={20} color="#c98a2a" />
+        <Ionicons name="chatbubbles" size={20} color={colors.text} />
         <Text style={styles.contactLabel}>Start a live chat</Text>
       </Pressable>
       <PrimaryButton label="Close" onPress={close} />
@@ -1388,8 +1388,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.lg,
     paddingHorizontal: 20,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
   },
   heroText: { flex: 1, minWidth: 0 },
   avatarWrap: { position: 'relative' },
@@ -1404,14 +1404,14 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   avatarImage: { width: '100%', height: '100%' },
   avatarText: {
-    color: '#ffffff',
+    color: colors.primaryDark,
     fontSize: 24,
     fontFamily: fonts.displayBold,
   },
@@ -1443,8 +1443,9 @@ const styles = StyleSheet.create({
   },
   name: {
     color: colors.text,
-    fontSize: 22,
+    fontSize: 24,
     fontFamily: fonts.displayBold,
+    letterSpacing: -0.4,
   },
   heroSub: {
     color: colors.textMuted,
@@ -1514,15 +1515,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statusActive: {
-    backgroundColor: colors.surfaceMuted,
-    borderColor: colors.border,
+    backgroundColor: colors.successSoft,
+    borderColor: colors.successSoft,
   },
   statusInactive: {
     backgroundColor: colors.dangerSoft,
     borderColor: colors.dangerSoft,
   },
   statusDot: { width: 7, height: 7, borderRadius: 4 },
-  statusDotActive: { backgroundColor: colors.accent },
+  statusDotActive: { backgroundColor: colors.success },
   statusDotInactive: { backgroundColor: colors.danger },
   statusPillText: {
     color: colors.text,
@@ -1538,18 +1539,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.xl,
   },
   statCard: {
     flex: 1,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.md,
     borderRightWidth: 1,
     borderRightColor: colors.divider,
   },
   statValue: {
     color: colors.text,
-    fontSize: 16,
+    fontSize: 17,
     fontFamily: fonts.bodyBold,
   },
   statLabel: {
@@ -1561,13 +1562,14 @@ const styles = StyleSheet.create({
 
   section: {
     paddingHorizontal: 20,
-    marginTop: 22,
+    marginTop: 28,
   },
+  // Small uppercase eyebrow.
   sectionTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontFamily: fonts.bodyBold,
-    marginBottom: 8,
+    ...type.eyebrow,
+    color: colors.textMuted,
+    marginBottom: 10,
+    paddingHorizontal: 4,
   },
   sectionHeaderToggle: {
     flexDirection: 'row',
@@ -1578,7 +1580,7 @@ const styles = StyleSheet.create({
   },
   sectionBody: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
@@ -1591,7 +1593,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.lg,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.divider,
   },
   rowLast: { borderBottomWidth: 0 },
   rowLabel: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.body },
@@ -1609,10 +1611,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: colors.surfaceMuted,
   },
-  badgeGood: { backgroundColor: colors.surfaceMuted },
-  badgeWarn: { backgroundColor: colors.primarySoft },
+  badgeGood: { backgroundColor: colors.successSoft },
+  badgeWarn: { backgroundColor: colors.warnSoft },
   badgeText: { fontSize: 11, fontFamily: fonts.bodyBold, color: colors.textMuted },
-  badgeTextGood: { color: colors.primaryDark },
+  badgeTextGood: { color: colors.success },
   badgeTextWarn: { color: colors.warn },
 
   walletCard: {
@@ -1623,7 +1625,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xl,
     backgroundColor: colors.primarySoft,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.divider,
   },
   walletLabel: {
     color: colors.primaryDark,
@@ -1631,8 +1633,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyBold,
   },
   walletAmount: {
-    color: colors.text,
-    fontSize: 24,
+    color: colors.primary,
+    fontSize: 26,
     fontFamily: fonts.displayBold,
     marginTop: 4,
   },
@@ -1640,12 +1642,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     backgroundColor: colors.primary,
-    borderRadius: 12,
+    borderRadius: radius.md,
   },
   topUpText: { color: '#ffffff', fontSize: 13, fontFamily: fonts.bodyBold },
 
   subCard: {
-    padding: 14,
+    padding: spacing.lg,
   },
   subHeader: {
     flexDirection: 'row',
@@ -1669,22 +1671,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: spacing.lg,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.divider,
   },
   savedIcon: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 38,
     borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   savedLabel: { color: colors.text, fontSize: 14, fontFamily: fonts.bodySemibold },
   savedAddress: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.body, marginTop: 2 },
-  savedAction: { color: colors.primary, fontSize: 13, fontFamily: fonts.bodySemibold },
+  savedAction: { color: colors.primaryDark, fontSize: 13, fontFamily: fonts.bodySemibold },
   addAddressBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1693,16 +1695,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
   },
-  addAddressText: { color: colors.primary, fontSize: 14, fontFamily: fonts.bodyBold },
+  addAddressText: { color: colors.primaryDark, fontSize: 14, fontFamily: fonts.bodyBold },
 
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: spacing.lg,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.divider,
   },
   toggleLabel: { color: colors.text, fontSize: 14, fontFamily: fonts.bodySemibold },
   toggleHint: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.body, marginTop: 2 },
@@ -1719,21 +1721,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.lg,
     backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.md,
   },
-  metricValue: { color: colors.primary, fontSize: 18, fontFamily: fonts.bodyBold },
+  metricValue: { color: colors.primary, fontSize: 20, fontFamily: fonts.bodyBold },
   metricLabel: { color: colors.textMuted, fontSize: 12, marginTop: 3, fontFamily: fonts.bodySemibold },
 
   docRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.divider,
   },
   docIcon: {
     width: 30,
@@ -1745,18 +1745,18 @@ const styles = StyleSheet.create({
   },
   docLabel: { color: colors.text, fontSize: 14, fontFamily: fonts.bodySemibold },
   docState: { fontSize: 12, marginTop: 2, fontFamily: fonts.bodySemibold },
-  docStateGood: { color: colors.primaryDark },
+  docStateGood: { color: colors.success },
   docStateWarn: { color: colors.warn },
-  docAction: { color: colors.primary, fontSize: 13, fontFamily: fonts.bodySemibold },
+  docAction: { color: colors.primaryDark, fontSize: 13, fontFamily: fonts.bodySemibold },
 
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 15,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.divider,
   },
   linkLabel: { color: colors.text, fontSize: 14, fontFamily: fonts.body },
   chevron: {
@@ -1772,10 +1772,10 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxl,
     marginHorizontal: 20,
     paddingVertical: spacing.lg,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.dangerSoft,
-    backgroundColor: colors.dangerSoft,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     alignItems: 'center',
   },
   signOutText: { color: colors.danger, fontSize: 15, fontFamily: fonts.bodyBold },
@@ -1793,7 +1793,7 @@ const styles = StyleSheet.create({
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: colors.primarySoft, borderRadius: radius.md, paddingVertical: spacing.lg,
   },
-  supportBtnText: { color: colors.primary, fontSize: 14, fontFamily: fonts.bodyBold },
+  supportBtnText: { color: colors.primaryDark, fontSize: 14, fontFamily: fonts.bodyBold },
   sosBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: colors.danger, borderRadius: radius.md, paddingVertical: spacing.lg,
@@ -1823,8 +1823,8 @@ const styles = StyleSheet.create({
   modalDismiss: { flex: 1 },
   modalSheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 28,
@@ -1856,12 +1856,12 @@ const styles = StyleSheet.create({
   formField: { marginBottom: 12 },
   formLabel: {
     color: colors.textMuted,
-    fontSize: 12,
-    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+    fontFamily: fonts.bodySemibold,
     marginBottom: 6,
   },
   formInput: {
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.surface,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -1882,8 +1882,8 @@ const styles = StyleSheet.create({
 
   primaryBtn: {
     marginTop: 6,
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 15,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     alignItems: 'center',
   },
@@ -2003,7 +2003,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  driverBadgeText: { color: colors.primary, fontSize: 12, fontFamily: fonts.bodyBold },
+  driverBadgeText: { color: colors.text, fontSize: 12, fontFamily: fonts.bodyBold },
 
   reviewBanner: {
     flexDirection: 'row',
@@ -2011,11 +2011,11 @@ const styles = StyleSheet.create({
     gap: 12,
     marginHorizontal: 20,
     marginTop: 14,
-    padding: spacing.xl,
-    borderRadius: radius.md,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
     backgroundColor: colors.warnSoft,
-    borderWidth: 1.5,
-    borderColor: colors.warn,
+    borderWidth: 1,
+    borderColor: colors.warnSoft,
   },
   rejectedBanner: {
     backgroundColor: colors.dangerSoft,
@@ -2040,9 +2040,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginHorizontal: 20,
     marginTop: 14,
-    padding: spacing.xl,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    // Charcoal card; the arrow carries the orange.
+    backgroundColor: colors.surfaceDark,
   },
   switchModeCardAlt: {
     flexDirection: 'row',
@@ -2050,17 +2051,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginHorizontal: 20,
     marginTop: 14,
-    padding: spacing.xl,
-    borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   switchModeLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   switchModeTitle: { color: '#fff', fontSize: 15, fontFamily: fonts.bodyBold },
-  switchModeSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontFamily: fonts.body, marginTop: 2 },
-  switchModeTitleAlt: { color: colors.primaryDark, fontSize: 15, fontFamily: fonts.bodyBold },
-  switchModeSubAlt: { color: colors.primaryDark, fontSize: 12, fontFamily: fonts.body, marginTop: 2, opacity: 0.8 },
+  switchModeSub: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontFamily: fonts.body, marginTop: 2 },
+  switchModeTitleAlt: { color: colors.text, fontSize: 15, fontFamily: fonts.bodyBold },
+  switchModeSubAlt: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.body, marginTop: 2 },
 
   becomeDriverCard: {
     flexDirection: 'row',
@@ -2068,15 +2069,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginHorizontal: 20,
     marginTop: 14,
-    padding: spacing.xl,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1.5,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
     borderColor: colors.border,
   },
   becomeDriverLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   becomeDriverImg: { width: 44, height: 44 },
-  becomeDriverTitle: { color: colors.primary, fontSize: 15, fontFamily: fonts.bodyBold },
+  becomeDriverTitle: { color: colors.text, fontSize: 15, fontFamily: fonts.bodyBold },
   becomeDriverSub: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.body, marginTop: 2 },
 
   // Same box as Row (the row above keeps its bottom divider).
@@ -2132,8 +2133,8 @@ const styles = StyleSheet.create({
   },
   pendingBtn: {
     width: '100%',
-    paddingVertical: 15,
-    borderRadius: 12,
+    paddingVertical: 16,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     alignItems: 'center',
   },

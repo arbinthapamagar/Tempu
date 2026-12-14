@@ -67,11 +67,13 @@ test('demandTier / demandZones use the tier settings passed in', () => {
 });
 
 test('surge raises the per-km part of the fare', () => {
-    const config = { vatPercent: 0, vehicles: { tuktuk: { efficiency: 12, maintenancePerKm: 2, baseFare: 30 } }, timeSlots: [] };
+    const config = { fareMode: 'cost', vatPercent: 0, vehicles: { tuktuk: { efficiency: 12, maintenancePerKm: 2, baseFare: 30 } }, timeSlots: [] };
     const normal = computeStandardFare(config, { vehicleType: 'tuktuk', distanceKm: 4, hour: 12 });
     const busy = computeStandardFare(config, { vehicleType: 'tuktuk', distanceKm: 4, hour: 12, surge: 2 });
     assert.equal(normal, 30 + 15 * 4);
     assert.equal(busy, 30 + 30 * 4);
     // combined cap (default 3x)
     assert.equal(computeStandardFare(config, { vehicleType: 'tuktuk', distanceKm: 4, hour: 12, surge: 5 }), 30 + 45 * 4);
+    // Fair price: Rs 10/km x busy area x1.5
+    assert.equal(computeStandardFare({ timeSlots: [] }, { vehicleType: 'tuktuk', distanceKm: 4, hour: 12, surge: 1.5 }), 60);
 });

@@ -153,6 +153,17 @@ const subscriptionSchema = new mongoose.Schema(
                 at: { type: Date, default: Date.now },
             },
         ],
+        // Each ride's progress, marked by the driver: picked up / dropped.
+        rideLog: [
+            {
+                _id: false,
+                date: { type: String, required: true },
+                leg: { type: String, enum: ['go', 'return'], required: true },
+                driver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', default: null },
+                pickedAt: { type: Date, default: null },
+                droppedAt: { type: Date, default: null },
+            },
+        ],
         missedDays: {
             type: [Date],
             default: [],
