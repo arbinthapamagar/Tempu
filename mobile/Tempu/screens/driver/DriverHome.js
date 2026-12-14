@@ -50,6 +50,9 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
   const offers = quickOffers(trip.offeredPrice);
   const tripKm = Number(trip.tripKm || trip.distance) || null;
   const pickupKm = trip.pickupKm != null ? Number(trip.pickupKm) : null;
+  // What the driver really earns per km: the price over everything they
+  // drive, A (to the pickup, empty) plus B (pickup to drop-off).
+  const drivenKm = tripKm ? tripKm + (pickupKm || 0) : null;
 
   const send = async (amount) => {
     if (sending) return;
@@ -73,7 +76,12 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={styles.offered}>{money(trip.offeredPrice)}</Text>
-          {tripKm ? <Text style={styles.perKmText}>{perKmLabel(trip.offeredPrice, tripKm)}</Text> : null}
+          {drivenKm ? (
+            <Text style={styles.earnPerKm}>{perKmLabel(trip.offeredPrice, drivenKm)} for you</Text>
+          ) : null}
+          {tripKm && pickupKm ? (
+            <Text style={styles.perKmText}>{perKmLabel(trip.offeredPrice, tripKm)} ride only</Text>
+          ) : null}
         </View>
       </View>
       {/* How far: you to the pickup, the ride itself (A to B), and both together. */}
@@ -81,19 +89,19 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
         {pickupKm != null ? (
           <View style={styles.distItem}>
             <Text style={styles.distValue}>{kmLabel(pickupKm)}</Text>
-            <Text style={styles.distLabel}>to pickup</Text>
+            <Text style={styles.distLabel}>A · you to pickup</Text>
           </View>
         ) : null}
         {tripKm ? (
           <View style={styles.distItem}>
             <Text style={styles.distValue}>{kmLabel(tripKm)}</Text>
-            <Text style={styles.distLabel}>pickup to drop-off</Text>
+            <Text style={styles.distLabel}>B · pickup to drop-off</Text>
           </View>
         ) : null}
         {pickupKm != null && tripKm ? (
           <View style={styles.distItem}>
             <Text style={styles.distValue}>{kmLabel(pickupKm + tripKm)}</Text>
-            <Text style={styles.distLabel}>you drive in all</Text>
+            <Text style={styles.distLabel}>A + B · you drive</Text>
           </View>
         ) : null}
       </View>
@@ -129,7 +137,7 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
             <Text style={styles.acceptPriceText}>
               {sending === offers[0]
                 ? 'Sending…'
-                : `Accept for ${money(offers[0])}${tripKm ? ` · ${perKmLabel(offers[0], tripKm)}` : ''}`}
+                : `Accept for ${money(offers[0])}${drivenKm ? ` · ${perKmLabel(offers[0], drivenKm)} for you` : ''}`}
             </Text>
           </Pressable>
           <Text style={styles.offerLabel}>Or offer your price</Text>
@@ -144,9 +152,9 @@ function RequestCard({ trip, alreadyBid, onBid, onQuickBid }) {
                 accessibilityLabel={`Offer Rs ${a}`}
               >
                 <Text style={[styles.offerChipText, sending === a && { color: '#fff' }]}>{a}</Text>
-                {tripKm ? (
+                {drivenKm ? (
                   <Text style={[styles.offerChipSub, sending === a && { color: '#fff' }]}>
-                    {perKmLabel(a, tripKm).replace('Rs ', '')}
+                    {perKmLabel(a, drivenKm).replace('Rs ', '')}
                   </Text>
                 ) : null}
               </Pressable>
@@ -853,6 +861,7 @@ const styles = StyleSheet.create({
   offerChipText: { ...type.bodyBold, color: colors.text },
   offerChipSub: { ...type.caption, fontSize: 11, color: colors.textMuted },
   perKmText: { ...type.caption, color: colors.textMuted },
+  earnPerKm: { ...type.caption, fontFamily: fonts.bodyBold, color: colors.text },
   distRow: {
     flexDirection: 'row',
     gap: 8,
